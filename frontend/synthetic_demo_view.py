@@ -284,15 +284,53 @@ def sequence(t) -> None:
             "Status": c["status"], "Fictional record": c["authorization_ref"] or "none"} for c in t.checks])
 
 
+def _render_kios_dashboard() -> None:
+    """Render the operations dashboard with real KIOS footage and saved predictions."""
+    import logging
+
+    from backend import release_gate
+    from backend.kios_sim import assets
+    from backend.kios_sim.schema import DB_NAME, VIDEO_NAME
+    from frontend import kios_sim_view, synthetic_dashboard
+
+    kios_sim_view._settings_from_secrets()
+    message = kios_sim_view.gate_message()
+    if message:
+        st.header("Synthetic Drone Demo")
+        st.info(message)
+        st.caption(kios_sim_view.ATTRIBUTION_MD)
+        return
+    try:
+        with st.spinner("Preparing KIOS demo assets..."):
+            res = kios_sim_view.resolve_assets()
+    except assets.GatedError:
+        st.info(release_gate.KIOS_PENDING)
+        st.caption(kios_sim_view.ATTRIBUTION_MD)
+        return
+    except assets.AssetError as exc:
+        logging.getLogger("droneguard.kios_sim").warning("KIOS assets unavailable: %s", exc)
+        st.error(f"The KIOS video assets are unavailable. {exc}")
+        st.button("Try again", key="syn_kios_retry", on_click=lambda: kios_sim_view._failures().clear())
+        st.caption(kios_sim_view.ATTRIBUTION_MD)
+        return
+    folder = res.folder
+    for w in res.warnings:
+        logging.getLogger("droneguard.kios_sim").warning(w)
+    db, video = folder / DB_NAME, folder / VIDEO_NAME
+    t = kios_sim_view.load_tools(str(db), db.stat().st_mtime)
+    video_url = kios_sim_view._media(kios_sim_view._video(str(video), video.stat().st_mtime), "video/mp4", "video")
+    synthetic_dashboard.render_kios(t, video_url)
+    st.caption(kios_sim_view.ATTRIBUTION_MD)
+
+
 def render_synthetic_demo_view() -> None:
-    t = load_tools()
-    _init(t)
     if "syn_layout" not in S:
         S["syn_layout"] = "classic" if st.query_params.get("layout") == "classic" else "dashboard"
     if S["syn_layout"] != "classic":
-        from frontend import synthetic_dashboard
-        synthetic_dashboard.render(t)
+        _render_kios_dashboard()
         return
+    t = load_tools()
+    _init(t)
     with st.sidebar:
         st.subheader("Synthetic Drone Demo")
         st.checkbox("Force deterministic fallback", key="syn_forced")

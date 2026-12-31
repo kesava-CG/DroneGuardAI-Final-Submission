@@ -1,4 +1,4 @@
-// Operations dashboard for the Synthetic Drone Demo. All text is inserted with textContent.
+// Existing operations dashboard. All text is inserted with textContent.
 const SEV = { HIGH: "#f05252", MEDIUM: "#f5a524", LOW: "#3b82f6", INFO: "#8b9bb4" };
 const CLS = { person: "#22d3ee", vehicle: "#34d399" };
 const CAT = { simulated_security: "#3b82f6", simulated_observation: "#22d3ee", tracking_diagnostic: "#a78bfa" };
@@ -74,14 +74,56 @@ export default function (component) {
 
 function start(root, comp) {
   let C = comp;
-  const D = comp.data, N = D.frames.length;
+  const D = comp.data;
+  const recorded = !!D.video;
+  const N = recorded ? D.frame_count : D.frames.length;
   const byId = Object.fromEntries(D.events.map((e) => [e.event_id, e]));
   const zones = Object.fromEntries(D.zones.map((z) => [z.zone_id, z]));
   const paths = {};
-  for (const f of D.frames) for (const o of f.objects) (paths[o.track_id] ||= []).push(o);
+  const byFrame = recorded ? Array.from({ length: N + 1 }, () => []) : null;
+  const trackHistory = recorded ? {} : null;
+  const trackType = recorded ? {} : null;
+  if (recorded) {
+    const zids = D.zone_ids || [], exc = D.obs_id_exceptions || {}, seqId = D.sequence_id || "";
+    for (const [tid, clsIdx, arr] of D.packed_tracks || []) {
+      const id = `P-${tid}`, type = clsIdx === 1 ? "vehicle" : "person", clsName = clsIdx === 1 ? "car" : "person";
+      trackHistory[id] = arr; trackType[id] = type;
+      for (let i = 0; i < arr.length; i += 7) {
+        const f = arr[i], x1 = arr[i + 1], y1 = arr[i + 2], x2 = arr[i + 3], y2 = arr[i + 4], conf = arr[i + 5], zi = arr[i + 6];
+        byFrame[f].push({
+          frame_number: f, track_id: id, pred_track_id: tid, class_name: clsName, object_type: type,
+          obs_id: exc[`${f}:${tid}`] || `${seqId}:${f}:${tid}`,
+          confidence: conf, bbox: [x1, y1, x2, y2], center: [(x1 + x2) / 2, (y1 + y2) / 2],
+          zone_id: zi >= 0 ? zids[zi] : null,
+        });
+      }
+    }
+  } else {
+    for (const f of D.frames) for (const o of f.objects) (paths[o.track_id] ||= []).push(o);
+  }
+  const frameAt = (f) => {
+    if (!recorded) return D.frames[f - 1];
+    const tel = D.telemetry[f - 1] || [0, 0, 0, 0];
+    const pair = D.telemetry_meta.per_frame ? D.telemetry_meta.per_frame[f - 1] : null;
+    const focusZone = D.zone_ids[D.focus_zones[f - 1]] || D.zone_ids[0];
+    return {
+      frame_number: f,
+      title: `KIOS recorded frame ${f}`,
+      description: "Recorded KIOS video. Boxes and labels are saved model predictions; events, zones, and telemetry are simulated.",
+      objects: byFrame[f] || [],
+      focus_zone_id: focusZone,
+      telemetry: {
+        drone_id: pair ? pair[0] : D.telemetry_meta.drone_id,
+        flight_status: pair ? pair[1] : D.telemetry_meta.flight_status,
+        monitoring_status: D.telemetry_meta.monitoring_status,
+        altitude_m: tel[0], battery_percent: tel[1], link_quality_percent: tel[2], gps_satellites: tel[3],
+        focus_zone_id: focusZone,
+      },
+    };
+  };
   let st = comp.data.state, frame = clamp(st.frame, N), sel = byId[st.event] ? st.event : D.events[0]?.event_id;
   let filter = emptyFilter(), kpi = null, timer = null, pos = frame, speed = 1600, focus = null, syncT = null, waiting = null, tab = "ops", askedFor = sel;
-  const layers = { boxes: true, paths: true, zones: false };
+  const layers = recorded ? { boxes: true, labels: true, paths: true, zones: true } : { boxes: true, paths: true, zones: false };
 
   const view = () => ({ frame, event: sel });
   const act = (a) => { clearTimeout(syncT); C.setTriggerValue("action", { ...a, view: view(), n: Date.now() }); };
@@ -90,11 +132,15 @@ function start(root, comp) {
     clearTimeout(syncT);
     syncT = setTimeout(() => { if (waiting === null) C.setStateValue("view", view()); }, 500);
   };
-  const cur = () => D.frames[frame - 1];
+  const cur = () => frameAt(frame);
   const jump = (node) => { const r = node.getBoundingClientRect(); if (r.top < 110 || r.bottom > innerHeight) node.scrollIntoView({ behavior: "smooth", block: "start" }); node.classList.remove("flash"); void node.offsetWidth; node.classList.add("flash"); };
   const panel = (id, title, ...extra) => {
     const body = el("div", { class: "pb" });
-    const head = el("div", { class: "ph" }, el("h3", { text: title }), sim(), el("div", { class: "sp" }), ...extra);
+    const provenance = !recorded ? sim() : title === "Live Video Monitoring"
+      ? el("span", { class: "source-tag recorded", text: "RECORDED KIOS FEED" })
+      : title === "AI Detection Overview"
+        ? el("span", { class: "source-tag prediction", text: "SAVED MODEL PREDICTIONS" }) : sim();
+    const head = el("div", { class: "ph" }, el("h3", { text: title }), provenance, el("div", { class: "sp" }), ...extra);
     return { node: el("section", { class: "panel", id, "data-panel": id }, head, body), body, head };
   };
 
@@ -119,18 +165,18 @@ function start(root, comp) {
     if (pop.hidden) return;
     if (pop.dataset.kind === "info") {
       pop.replaceChildren(el("h4", { text: "About this demonstration" }), el("p", { text: D.disclaimer }), ...D.notes.map((n) => el("p", { class: "mut", text: n })),
-        el("p", { class: "mut", text: "Follows the assignment's simulated-frame approach. It is separate from any benchmark on real footage." }),
+      el("p", { class: "mut", text: D.recorded ? "Real KIOS video with saved model-prediction overlays. Events, zones, rules, authorization records, and telemetry are simulated." : "Follows the assignment's simulated-frame approach. It is separate from any benchmark on real footage." }),
         el("p", { class: "mut", text: "Keyboard: ← → step frames, Space plays or pauses while the monitor has focus." }));
     } else {
       const fb = el("input", { type: "checkbox", "data-a": "fallback", onchange: (e) => act({ type: "fallback", value: e.target.checked }) });
       fb.checked = st.forced;
       pop.replaceChildren(el("h4", { text: "Settings" }), el("label", { class: "chk" }, fb, "Deterministic answers only"),
         el("p", { class: "mut", text: `Model: ${st.model}` }),
-        btn("Open classic view", () => act({ type: "classic" }), { a: "classic" }));
+        !recorded ? btn("Open classic view", () => act({ type: "classic" }), { a: "classic" }) : null);
     }
   }
   const header = el("header", { class: "top" },
-    el("div", { class: "brand" }, logo, el("div", {}, el("b", { text: "DroneGuard AI" }), el("small", { text: "Synthetic Security Monitoring" }))),
+    el("div", { class: "brand" }, logo, el("div", {}, el("b", { text: "DroneGuard AI" }), el("small", { text: recorded ? "Recorded KIOS Monitoring" : "Synthetic Security Monitoring" }))),
     tabs, el("div", { class: "sp" }),
     el("label", { class: "scn" }, el("small", { text: "Scenario" }), el("select", { "aria-label": "Current scenario" }, el("option", { value: D.scenario.id, text: `${D.scenario.id} · ${D.scenario.property}` }))),
     status, gem,
@@ -193,14 +239,106 @@ function start(root, comp) {
       [[-11, -11], [11, -11], [-11, 11], [11, 11]].map(([a, b]) => sv("circle", { cx: a, cy: b, r: 6, fill: "#0b1322", stroke: "#7dd3fc", "stroke-width": 2.5 }))));
   }
   const feedC = el("canvas", { class: "feedc", "aria-hidden": "true" });
-  const feed = createFeed(D, feedC);
-  const monitor = sv("svg", { viewBox: `0 0 ${FW} ${FH}`, class: "scene feedo", "data-k": "monitor", role: "img", "aria-label": "Simulated video feed" });
-  const zoneL = sv("g"), pathL = sv("g"), objL = sv("g");
-  monitor.append(zoneL, pathL, objL);
+  const feed = recorded ? null : createFeed(D, feedC);
+  const cameraVideo = recorded ? el("video", { class: "recorded-video", muted: true, playsinline: true, preload: "auto" }) : null;
+  const recordedOverlay = recorded ? el("canvas", { class: "recorded-overlay", width: D.width, height: D.height,
+    role: "img", "aria-label": "Saved person and vehicle prediction overlays" }) : null;
+  const videoErr = recorded ? el("div", { class: "video-err", role: "alert" }) : null;
+  const monitor = recorded ? null : sv("svg", { viewBox: `0 0 ${FW} ${FH}`, class: "scene feedo", "data-k": "monitor", role: "img", "aria-label": "Simulated video feed" });
+  const zoneL = recorded ? null : sv("g"), pathL = recorded ? null : sv("g"), objL = recorded ? null : sv("g");
+  if (monitor) monitor.append(zoneL, pathL, objL);
   const proj = (q) => feed.V.p(q[0], q[1]).map((v) => v.toFixed(1));
   let hot = new Map(), nodes = {};
   const toggleFocus = (id) => { focus = focus === id ? null : id; draw(); };
+  function trailPoints(id, f, windowFrames) {
+    const arr = trackHistory[id];
+    if (!arr) return [];
+    const n = arr.length / 7, startF = Math.max(1, f - windowFrames);
+    let lo = 0, hi = n;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid * 7] < startF) lo = mid + 1; else hi = mid; }
+    const out = [];
+    let prevF = null;
+    for (let k = lo; k < n; k++) {
+      const idx = k * 7, fr = arr[idx];
+      if (fr > f) break;
+      out.push([fr, (arr[idx + 1] + arr[idx + 3]) / 2, (arr[idx + 2] + arr[idx + 4]) / 2, prevF !== null && fr - prevF > 4]);
+      prevF = fr;
+    }
+    return out;
+  }
+  function drawRecordedMonitor() {
+    const ctx = recordedOverlay.getContext("2d");
+    ctx.clearRect(0, 0, D.width, D.height);
+    const activeEvent = byId[sel];
+    const selTracks = new Set(activeEvent ? activeEvent.tracks : []);
+    if (layers.zones) for (const z of D.zones) {
+      const activeZone = fired().some((e) => e.zone_id === z.zone_id) || (activeEvent && activeEvent.zone_id === z.zone_id);
+      ctx.beginPath(); z.polygon.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
+      ctx.fillStyle = z.color; ctx.globalAlpha = activeZone ? 0.20 : 0.09; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = z.color; ctx.lineWidth = activeZone || filter.zone === z.zone_id ? 6 : 3;
+      ctx.setLineDash(z.kind === "restricted" ? [16, 10] : []); ctx.stroke(); ctx.setLineDash([]);
+      const top = z.polygon.reduce((a, b) => b[1] < a[1] ? b : a);
+      ctx.font = "bold 24px sans-serif"; ctx.lineWidth = 5; ctx.strokeStyle = "rgba(5,9,15,.85)";
+      const zLabel = `SIMULATED ${z.zone_id.replace("SIM-ZONE-", "")}`;
+      ctx.strokeText(zLabel, top[0] + 8, top[1] + 26);
+      ctx.fillStyle = z.color; ctx.fillText(zLabel, top[0] + 8, top[1] + 26);
+    }
+    hot = new Map();
+    for (const e of active()) for (const id of e.tracks) if (e.severity !== "INFO" || e.trigger_frame === frame) hot.set(id, SEV[e.severity]);
+    for (const e of fired()) for (const id of e.tracks) hot.set(id, SEV[e.severity]);
+    const objs = cur().objects;
+    if (layers.paths) for (const o of objs) {
+      const id = o.track_id, pts = trailPoints(id, frame, 30);
+      if (pts.length < 2) continue;
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 || p[3]) ? ctx.moveTo(p[1], p[2]) : ctx.lineTo(p[1], p[2]));
+      const highlighted = focus === id || selTracks.has(id);
+      ctx.strokeStyle = highlighted ? "#ffeb3b" : hot.get(id) || CLS[o.object_type];
+      ctx.globalAlpha = focus && focus !== id ? 0.18 : highlighted ? 0.95 : 0.72;
+      ctx.lineWidth = highlighted ? 5 : 3; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (layers.boxes) {
+      const late = [], placed = [];
+      const drawLabel = (text, x, y, color, force) => {
+        ctx.font = force ? "bold 20px sans-serif" : "bold 17px sans-serif";
+        const tw = ctx.measureText(text).width + 10, th = force ? 24 : 21;
+        const lx = Math.max(0, Math.min(D.width - tw, x)), ly = Math.max(th, y);
+        if (!force && placed.some((p) => lx < p[0] + p[2] && lx + tw > p[0] && ly < p[1] + p[3] && ly + th > p[1])) return;
+        placed.push([lx, ly - th, tw, th]);
+        ctx.fillStyle = "rgba(5,9,15,.82)"; ctx.fillRect(lx, ly - th, tw, th);
+        ctx.fillStyle = color; ctx.fillText(text, lx + 5, ly - 5);
+      };
+      for (const o of objs) {
+        const highlighted = focus === o.track_id || (selTracks.has(o.track_id) && activeEvent.start_frame <= frame && frame <= activeEvent.end_frame);
+        if (highlighted || hot.has(o.track_id)) { late.push(o); continue; }
+        const [x1, y1, x2, y2] = o.bbox, c = CLS[o.object_type];
+        ctx.globalAlpha = dimmed(o) ? 0.22 : 0.9;
+        ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        if (layers.labels && !dimmed(o)) drawLabel(`${o.track_id} ${o.object_type === "vehicle" ? "car" : "person"} ${o.confidence.toFixed(2)}`, x1, y1 - 2, c, false);
+        ctx.globalAlpha = 1;
+      }
+      for (const o of late) {
+        const [x1, y1, x2, y2] = o.bbox;
+        const isSel = focus === o.track_id || (selTracks.has(o.track_id) && activeEvent && activeEvent.start_frame <= frame && frame <= activeEvent.end_frame);
+        const c = isSel ? "#ffeb3b" : hot.get(o.track_id);
+        ctx.globalAlpha = dimmed(o) && !isSel ? 0.35 : 1;
+        ctx.strokeStyle = c; ctx.lineWidth = isSel ? 5 : 4; ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        drawLabel(`${o.track_id} ${o.object_type === "vehicle" ? "car" : "person"} ${o.confidence.toFixed(2)}`, x1, y1 - 3, c, true);
+        ctx.globalAlpha = 1;
+      }
+      if (activeEvent && activeEvent.event_type === "TRACKING_CONTINUITY_LOST" && frame > activeEvent.start_frame) {
+        const lastEv = activeEvent.evidence[activeEvent.evidence.length - 1];
+        if (lastEv && lastEv.bbox) {
+          const [x1, y1, x2, y2] = lastEv.bbox;
+          ctx.setLineDash([8, 6]); ctx.strokeStyle = "#ffeb3b"; ctx.lineWidth = 4;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1); ctx.setLineDash([]);
+          drawLabel(`P-${activeEvent.pred_track_id} last seen F${activeEvent.start_frame}`, x1, y1 - 4, "#ffeb3b", true);
+        }
+      }
+    }
+  }
   function drawMonitor() {
+    if (recorded) { drawRecordedMonitor(); return; }
     monitor.dataset.frame = frame;
     hot = new Map();
     for (const e of active()) for (const t of e.tracks) if (e.severity !== "INFO" || e.trigger_frame === frame) hot.set(t, SEV[e.severity]);
@@ -266,21 +404,21 @@ function start(root, comp) {
 
   // ---------------------------------------------------------------- monitor panel
   const hudL = el("div", { class: "hud l" }), hudR = el("div", { class: "hud r" }), toast = el("div", { class: "toast" });
-  const playB = btn("Play", () => { if (!timer) play(); }, { icon: "play", cls: "pri", a: "play" });
+  const playB = btn("Play", () => { if (recorded ? cameraVideo.paused : !timer) play(); }, { icon: "play", cls: "pri", a: "play" });
   const pauseB = btn("Pause", () => stop(), { icon: "pause", a: "pause" });
-  const restartB = btn("Restart", () => { stop(true); frame = 1; play(); }, { icon: "restart", bare: true, title: "Restart playback", a: "restart" });
+  const restartB = btn("Restart", () => { stop(true); frame = pos = 1; if (recorded && Number.isFinite(cameraVideo.duration)) cameraVideo.currentTime = 0; play(); }, { icon: "restart", bare: true, title: "Restart playback", a: "restart" });
   const prevB = btn("Prev", () => seek(frame - 1), { icon: "prev", bare: true, title: "Previous frame", a: "prev" });
   const nextB = btn("Next", () => seek(frame + 1), { icon: "next", bare: true, title: "Next frame", a: "next" });
   const skipB = btn("Next alert", () => { const e = nextAlert(D.events, frame); if (e) select(e.event_id); }, { icon: "skip", title: "Jump to next alert", a: "skip" });
   const fullB = btn("Full screen", fullscreen, { icon: "full", bare: true, title: "Full screen", a: "full" });
-  const rate = el("select", { "aria-label": "Playback speed", "data-a": "rate", onchange: (e) => { speed = Number(e.target.value); } },
+  const rate = el("select", { "aria-label": "Playback speed", "data-a": "rate", onchange: (e) => { speed = Number(e.target.value); if (recorded) cameraVideo.playbackRate = 1600 / speed; } },
     [[3200, "0.5×"], [1600, "1×"], [800, "2×"]].map(([v, t]) => el("option", { value: v, text: t, selected: v === 1600 })));
-  const range = el("input", { type: "range", min: 1, max: N, "aria-label": "Simulated frame", "data-a": "range", oninput: (e) => seek(e.target.value) });
+  const range = el("input", { type: "range", min: 1, max: N, "aria-label": recorded ? "Recorded video frame" : "Simulated frame", "data-a": "range", oninput: (e) => seek(e.target.value) });
   const prog = el("i", { class: "prog" });
   const counter = el("span", { class: "count", "data-k": "counter" });
   const desc = el("div", { class: "desc", "data-k": "desc" });
   const dets = el("div", { class: "dets", "data-k": "dets" });
-  const LN = { boxes: "Boxes", paths: "Paths", zones: "Zones" };
+  const LN = { boxes: "Boxes", labels: "Labels", paths: "Paths", zones: "Zones" };
   const layerBox = el("div", { class: "layers" }, Object.keys(layers).map((k) => {
     const i = el("input", { type: "checkbox", "data-layer": k, onchange: (e) => { layers[k] = e.target.checked; drawMonitor(); } }); i.checked = layers[k];
     return el("label", { class: "chk" }, i, LN[k]);
@@ -289,7 +427,7 @@ function start(root, comp) {
   mon.node.tabIndex = 0;
   const marks = el("div", { class: "smarks" }, D.events.map((e) => el("i", { style: `left:${((e.trigger_frame - 1) / Math.max(1, N - 1)) * 100}%;background:${SEV[e.severity]}`, title: `${e.event_id} · frame ${e.trigger_frame}` })));
   mon.body.append(el("div", { class: "stage" },
-    el("div", { class: "screen feed" }, el("div", { class: "vp" }, feedC, monitor,
+    el("div", { class: "screen feed" }, el("div", { class: "vp" }, recorded ? [cameraVideo, recordedOverlay, videoErr] : [feedC, monitor],
       el("div", { class: "fhud" }, hudL, hudR), el("div", { class: "reticle" }), el("i", { class: "cn a" }), el("i", { class: "cn b" }), el("i", { class: "cn c" }), el("i", { class: "cn d" }),
       el("div", { class: "fdisc", "data-k": "disclaimer", text: D.scene.disclaimer }))),
     el("div", { class: "scrub" }, el("div", { class: "bar2" }, el("div", { class: "rail" }, prog), marks, range), counter),
@@ -299,9 +437,57 @@ function start(root, comp) {
     if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
     if (e.key === "ArrowRight") { e.preventDefault(); seek(frame + 1); }
     if (e.key === "ArrowLeft") { e.preventDefault(); seek(frame - 1); }
-    if (e.key === " " && e.target === mon.node) { e.preventDefault(); timer ? stop() : play(); }
+    if (e.key === " " && e.target === mon.node) { e.preventDefault(); (recorded ? !cameraVideo.paused : !!timer) ? stop() : play(); }
     if (e.key === "Escape") unmax();
   });
+  let stopVideoLoop = null;
+  if (recorded) {
+    let videoRaf = 0, videoCallback = 0, videoTimer = 0;
+    const mappedFrame = (seconds) => clamp(Math.floor(Math.max(0, seconds) * D.fps) + 1, N);
+    const updateFromVideo = (seconds) => {
+      const next = mappedFrame(seconds);
+      if (next !== frame) { frame = pos = next; draw(); }
+    };
+    const cancelVideoLoop = () => {
+      if (videoCallback && cameraVideo.cancelVideoFrameCallback) cameraVideo.cancelVideoFrameCallback(videoCallback);
+      if (videoRaf) cancelAnimationFrame(videoRaf);
+      videoCallback = videoRaf = 0;
+    };
+    const scheduleVideoFrame = () => {
+      if (cameraVideo.paused) return;
+      if (cameraVideo.requestVideoFrameCallback) {
+        videoCallback = cameraVideo.requestVideoFrameCallback((_now, metadata) => {
+          updateFromVideo(metadata.mediaTime);
+          scheduleVideoFrame();
+        });
+      } else {
+        videoRaf = requestAnimationFrame(() => { updateFromVideo(cameraVideo.currentTime); scheduleVideoFrame(); });
+      }
+    };
+    videoTimer = setInterval(() => {
+      if (cameraVideo.paused || cameraVideo.seeking) return;
+      const next = mappedFrame(cameraVideo.currentTime);
+      if (Math.abs(next - frame) > 1) updateFromVideo(cameraVideo.currentTime);
+    }, Math.max(40, Math.round(1000 / D.fps)));
+    stopVideoLoop = () => { cancelVideoLoop(); clearInterval(videoTimer); };
+    recordedOverlay.addEventListener("click", (ev) => {
+      const r = recordedOverlay.getBoundingClientRect();
+      const x = (ev.clientX - r.left) * D.width / r.width, y = (ev.clientY - r.top) * D.height / r.height;
+      const hit = cur().objects.find((o) => x >= o.bbox[0] - 4 && x <= o.bbox[2] + 4 && y >= o.bbox[1] - 4 && y <= o.bbox[3] + 4);
+      focus = hit ? hit.track_id : null; draw();
+    });
+    cameraVideo.addEventListener("loadedmetadata", () => {
+      videoErr.textContent = "";
+      cameraVideo.currentTime = Math.min(cameraVideo.duration || 0, Math.max(0, (frame - 0.5) / D.fps));
+      draw();
+    });
+    cameraVideo.addEventListener("error", () => { videoErr.textContent = "The KIOS video could not be loaded or played in this browser."; });
+    cameraVideo.addEventListener("play", () => { setPlay(); scheduleVideoFrame(); });
+    cameraVideo.addEventListener("pause", () => { cancelVideoLoop(); setPlay(); if (!cameraVideo.seeking && !cameraVideo.ended) sync(); });
+    cameraVideo.addEventListener("seeked", () => { updateFromVideo(cameraVideo.currentTime); draw(); });
+    cameraVideo.addEventListener("ended", () => { cancelVideoLoop(); frame = pos = N; draw(); sync(); setPlay(); });
+    cameraVideo.src = D.video;
+  }
   function fullscreen() {
     const n = mon.node;
     if (document.fullscreenElement) return document.exitFullscreen();
@@ -312,10 +498,18 @@ function start(root, comp) {
   }
   function unmax() { mon.node.classList.remove("max"); root.classList.remove("maxed"); }
   function setPlay() {
-    playB.disabled = !!timer; pauseB.disabled = !timer;
-    mon.node.classList.toggle("playing", !!timer); monitor.dataset.playing = timer ? "1" : "0";
+    const playing = recorded ? !cameraVideo.paused : !!timer;
+    playB.disabled = playing; pauseB.disabled = !playing;
+    mon.node.classList.toggle("playing", playing);
+    if (monitor) monitor.dataset.playing = playing ? "1" : "0";
   }
   function play() {
+    if (recorded) {
+      if (frame >= N) seek(1);
+      cameraVideo.play().catch(() => { setPlay(); });
+      setPlay();
+      return;
+    }
     if (frame >= N) frame = 1;
     pos = frame; let last = performance.now();
     const tick = (now) => {
@@ -330,12 +524,28 @@ function start(root, comp) {
     setPlay(); draw();
   }
   // Pausing settles on the authoritative frame so every panel shows the same record.
-  function stop(quiet) { if (!timer) return; cancelAnimationFrame(timer); timer = null; pos = frame; setPlay(); if (!quiet) { draw(); sync(); } }
-  function seek(f) { stop(true); frame = pos = clamp(f, N); draw(); sync(); }
+  function stop(quiet) {
+    if (recorded) {
+      if (!cameraVideo.paused) cameraVideo.pause();
+      setPlay();
+      if (!quiet) { draw(); sync(); }
+      return;
+    }
+    if (!timer) return; cancelAnimationFrame(timer); timer = null; pos = frame; setPlay(); if (!quiet) { draw(); sync(); }
+  }
+  function seek(f) {
+    if (recorded) {
+      cameraVideo.pause(); frame = pos = clamp(f, N);
+      if (Number.isFinite(cameraVideo.duration)) cameraVideo.currentTime = Math.min(cameraVideo.duration, Math.max(0, (frame - 0.5) / D.fps));
+      draw(); sync(); return;
+    }
+    stop(true); frame = pos = clamp(f, N); draw(); sync();
+  }
   function select(id, scroll) {
     const e = byId[id]; if (!e) return;
     stop(true); setTab("ops");
-    sel = id; frame = pos = e.trigger_frame; focus = null;
+    sel = id; frame = pos = recorded ? e.evidence_frame : e.trigger_frame; focus = null;
+    if (recorded && Number.isFinite(cameraVideo.duration)) cameraVideo.currentTime = Math.min(cameraVideo.duration, Math.max(0, (frame - 0.5) / D.fps));
     if (!filterEvents([e], filter).length) { filter = emptyFilter(); kpi = null; applyFilter(); }
     draw(); drawEvidence(); sync();
     const item = list.querySelector(".al.on");
@@ -350,8 +560,39 @@ function start(root, comp) {
   function classBlock(c, title) {
     const d = D.charts[c], max = Math.max(1, ...d.zones.map((z) => z.value)), top = Math.max(1, ...d.series);
     const now = el("b", { "data-k": `now-${c}` });
-    const bars = el("div", { class: "spark" }, d.series.map((v, i) => el("button", { type: "button", style: `--h:${(v / top) * 100}%;--c:${CLS[c]}`, title: `Frame ${i + 1}: ${v} ${c} track${v === 1 ? "" : "s"}`, "aria-label": `Frame ${i + 1}: ${v} ${c}`, onclick: () => seek(i + 1) })));
-    series[c] = { bars, now, d };
+    let bars;
+    if (recorded) {
+      const cv = el("canvas", { class: "sparkc", width: 520, height: 88, role: "img", "aria-label": `${title} per frame` });
+      const drawCv = () => {
+        const ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
+        ctx.clearRect(0, 0, W, H);
+        const bw = W / N;
+        ctx.fillStyle = CLS[c];
+        for (let i = 0; i < N; i++) {
+          const h = (d.series[i] / top) * (H - 4);
+          ctx.globalAlpha = i === frame - 1 ? 1 : 0.38;
+          ctx.fillRect(i * bw, H - h, Math.max(1, bw), h);
+        }
+        ctx.globalAlpha = 1;
+        const cx = ((frame - 0.5) / N) * W;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(Math.max(0, Math.min(W - 2, cx - 1)), 0, 2, H);
+      };
+      cv.addEventListener("click", (ev) => {
+        const r = cv.getBoundingClientRect();
+        seek(Math.floor(((ev.clientX - r.left) / r.width) * N) + 1);
+      });
+      cv.addEventListener("mousemove", (ev) => {
+        const r = cv.getBoundingClientRect();
+        const f = clamp(Math.floor(((ev.clientX - r.left) / r.width) * N) + 1, N);
+        cv.title = `Frame ${f}: ${d.series[f - 1]} ${c} track${d.series[f - 1] === 1 ? "" : "s"}`;
+      });
+      bars = cv;
+      series[c] = { bars, drawCv, now, d };
+    } else {
+      bars = el("div", { class: "spark" }, d.series.map((v, i) => el("button", { type: "button", style: `--h:${(v / top) * 100}%;--c:${CLS[c]}`, title: `Frame ${i + 1}: ${v} ${c} track${v === 1 ? "" : "s"}`, "aria-label": `Frame ${i + 1}: ${v} ${c}`, onclick: () => seek(i + 1) })));
+      series[c] = { bars, now, d };
+    }
     return el("div", { class: "chart", "data-chart": c }, el("div", { class: "ch" }, el("h4", {}, el("i", { style: `background:${CLS[c]}` }), title), el("span", { class: "mut" }, now, " in frame")),
       bars, el("div", { class: "axis" }, el("span", { text: "F1" }), el("span", { text: "Tracks per frame" }), el("span", { text: `F${N}` })),
       el("div", { class: "rows" }, d.zones.map((z) => el("button", { type: "button", class: "row", disabled: !z.key, "data-f": `${c}:${z.key}`, title: z.key ? `Filter ${c} alerts in ${z.label}` : "Outside any zone", onclick: () => setFilter({ ...emptyFilter(), cls: c, zone: z.key }) },
@@ -417,7 +658,12 @@ function start(root, comp) {
         el("button", { type: "button", class: "ms", style: `left:${X(e.start_frame)}`, title: `${e.event_id} starts at frame ${e.start_frame}`, "aria-label": `${e.event_id} start frame ${e.start_frame}`, onclick: (ev) => { ev.stopPropagation(); select(e.event_id); seek(e.start_frame); } }),
         el("button", { type: "button", class: "mt", "data-mark": e.event_id, style: `left:${X(e.trigger_frame)}`, title: `${e.event_id} · ${e.severity} · triggered at frame ${e.trigger_frame}`, "aria-label": `${e.event_id} ${e.label}, frame ${e.trigger_frame}`, onclick: (ev) => { ev.stopPropagation(); select(e.event_id); } }))));
   }
-  lanes.append(el("div", { class: "lane ax" }, el("span", { class: "mut", text: "Simulated frame" }), el("div", { class: "ticks" }, D.frames.map((f) => el("button", { type: "button", text: f.frame_number, "data-tick": f.frame_number, onclick: () => seek(f.frame_number) })))));
+  const tickNums = recorded
+    ? Array.from(new Set([1, ...Array.from({ length: 7 }, (_, i) => Math.round(((i + 1) / 8) * N)), N]))
+    : D.frames.map((f) => f.frame_number);
+  lanes.append(el("div", { class: "lane ax" }, el("span", { class: "mut", text: recorded ? "Recorded frame" : "Simulated frame" }),
+    el("div", { class: recorded ? "ticks sparse" : "ticks" }, tickNums.map((num) => el("button", { type: "button", text: recorded ? `F${num}` : num, "data-tick": num,
+      style: recorded ? `left:${((num - 1) / Math.max(1, N - 1)) * 100}%` : null, onclick: () => seek(num) })))));
   lanes.append(el("div", { class: "overlay" }, marker));
   tl.body.append(lanes, el("div", { class: "tkey" }, D.severities.map((s) => el("span", {}, el("i", { style: `background:${SEV[s]}` }), s)), el("span", { class: "sp" }), "Click a marker to open the alert, or the track to seek"));
 
@@ -435,6 +681,32 @@ function start(root, comp) {
     mapSvg.replaceChildren(); mapSvg.dataset.frame = frame;
     base(mapSvg, "g2", true);
     drone(mapSvg, cur().focus_zone_id);
+    if (recorded) {
+      const objs = cur().objects;
+      for (const o of objs) {
+        const id = o.track_id, c = CLS[o.object_type], dim = dimmed(o);
+        const recent = trailPoints(id, frame, 48);
+        if (recent.length > 1) {
+          let seg = [];
+          const flush = () => { if (seg.length > 1) mapSvg.append(sv("polyline", { class: "mpath", "data-track": id, points: pts(seg), fill: "none", stroke: c, "stroke-width": 3, opacity: dim ? 0.2 : 0.72 })); seg = []; };
+          for (const p of recent) { if (p[3]) flush(); seg.push([p[1], p[2]]); }
+          flush();
+        }
+        mapSvg.append(sv("g", { class: "mobj", "data-track": id, "data-x": o.center[0], "data-y": o.center[1], opacity: dim ? 0.25 : 1, onclick: () => toggleFocus(id) },
+          sv("title", { text: `${id} · saved ${o.object_type} prediction · frame ${frame}` }),
+          sv("circle", { cx: o.center[0], cy: o.center[1], r: focus === id ? 16 : 10, fill: c, "fill-opacity": 0.65, stroke: "#0b1322", "stroke-width": 3 })));
+      }
+      const raised = D.events.filter((e) => e.trigger_frame <= frame);
+      for (const e of raised) {
+        const [x, y] = spots[e.event_id];
+        mapSvg.append(sv("g", { class: "mev", "data-ev": e.event_id, transform: `translate(${x},${y})`, tabindex: 0, role: "button", "aria-label": `${e.event_id} ${e.label}`, onclick: () => select(e.event_id), onkeydown: (k) => { if (k.key === "Enter") select(e.event_id); } },
+          sv("title", { text: `${e.event_id} · simulated ${e.label} · trigger frame ${e.trigger_frame}` }),
+          sv("rect", { x: -13, y: -13, width: 26, height: 26, rx: 4, transform: "rotate(45)", fill: SEV[e.severity], stroke: e.event_id === sel ? "#fff" : "#0b1322", "stroke-width": 3 }),
+          sv("text", { y: 6, "text-anchor": "middle", class: "tt", text: Number(e.event_id.slice(-4)) })));
+      }
+      mapInfo.textContent = `Frame ${frame} · ${objs.length} predicted tracks · ${raised.length} simulated events`;
+      return;
+    }
     for (const [id, p] of Object.entries(paths)) {
       const c = CLS[p[0].object_type], dim = dimmed(p[0]);
       mapSvg.append(sv("polyline", { points: pts(p.map((q) => q.center)), fill: "none", stroke: c, "stroke-width": 2, opacity: 0.15 }));
@@ -484,12 +756,12 @@ function start(root, comp) {
       el("div", { class: "evhead", style: `--c:${SEV[e.severity]}` }, el("div", { class: "a1" }, sevTag(e.severity), el("b", { text: e.label }), el("span", { class: "mono mut", text: e.event_id }), el("span", { class: "sp" }),
         btn("Ask analyst", () => { jump(analyst.node); ask(`Show evidence for ${e.event_id}.`); }, { icon: "spark", a: "askev" })),
         el("p", { text: e.explanation }), el("small", { class: "mut", text: e.meaning })),
-      el("div", { class: "facts" }, f("Event type", e.event_type), f("Demo track", e.tracks.join(", ")), f("Zone", `${e.zone_id}`), f("Trigger frame", e.trigger_frame),
+      el("div", { class: "facts" }, f("Event type", e.event_type), f(recorded ? "Predicted track" : "Demo track", e.tracks.join(", ")), f("Zone", `${e.zone_id}`), f("Trigger frame", e.trigger_frame),
         f("Span", `${e.start_frame}–${e.end_frame}`), f("Rule", `${e.rule_id} v${e.rule_version}`), e.authorization ? f("Simulated authorization", e.authorization.status) : null),
       el("div", { class: "two" }, el("div", {}, el("h5", { text: "Thresholds" }), pairs(e.thresholds)), el("div", {}, el("h5", { text: "Measured" }), pairs(e.measured))),
       table(["Evidence", "Role", "Frame", "Track", "Observation", "Box", "Conf."], e.evidence.map((v) => [v.evidence_id, pretty(v.role),
         el("button", { type: "button", class: "link", "data-go": v.frame_number, text: `Frame ${v.frame_number}`, onclick: () => { seek(v.frame_number); jump(mon.node); } }), v.track_id, v.obs_id, v.bbox.join(", "), v.confidence.toFixed(2)])),
-      el("div", { class: "prov" }, el("span", { class: "mut", text: `Provenance: frames ${p.footage} · evidence ${p.evidence} · zone ${p.zone} · event ${p.event} · ${p.origin}` }),
+      el("div", { class: "prov" }, el("span", { class: "mut", text: `Provenance: frames ${p.footage} · evidence ${p.evidence} · zone ${p.zone} · event ${p.event} · ${p.origin || p.scenario_id || "saved prediction database"}` }),
         el("details", {}, el("summary", { text: "Full event record" }), el("pre", { text: JSON.stringify(e.record, null, 2) }))));
   }
   function table(cols, rows) {
@@ -506,7 +778,7 @@ function start(root, comp) {
     el("div", { class: "links" }, c.events.length ? c.events.map(evLink) : el("small", { class: "mut", text: c.empty })))), tele);
   function evLink(id) { const e = byId[id]; return el("button", { type: "button", class: "evl", "data-link": id, style: `--c:${SEV[e.severity]}`, title: e.label, text: `${id} · F${e.trigger_frame}`, onclick: () => select(id, "monitor") }); }
   function drawTele() {
-    const t = cur().telemetry, all = D.frames.map((f) => f.telemetry.battery_percent), lo = Math.min(...all), hi = Math.max(...all);
+    const t = cur().telemetry, all = recorded ? D.telemetry.map((r) => r[1]) : D.frames.map((f) => f.telemetry.battery_percent), lo = Math.min(...all), hi = Math.max(...all);
     const line = all.map((v, i) => [(i / Math.max(1, N - 1)) * 200, 4 + ((hi - v) / Math.max(1, hi - lo)) * 24]);
     tele.replaceChildren(el("div", { class: "mh" }, icon("drone"), el("h4", { text: "Drone Telemetry" }), el("span", { class: "sp" }), el("span", { class: "mono mut", text: t.drone_id })),
       el("div", { class: "tg" }, [["Battery", `${t.battery_percent}%`], ["Altitude", `${t.altitude_m} m`], ["Link", `${t.link_quality_percent}%`], ["GPS sats", t.gps_satellites]].map(([k, v]) => el("div", {}, el("small", { text: k }), el("b", { text: v })))),
@@ -565,14 +837,53 @@ function start(root, comp) {
 
   // ---------------------------------------------------------------- data tab
   const fmt = (o) => kv(o).map(([k, v]) => `${k} = ${v}`).join(", ");
-  const raw = el("pre"), rawSel = el("select", { "aria-label": "Frame record", onchange: (e) => (raw.textContent = JSON.stringify(D.frames[e.target.value - 1], null, 2)) }, D.frames.map((f) => el("option", { value: f.frame_number, text: `Frame ${f.frame_number}` })));
-  raw.textContent = JSON.stringify(D.frames[0], null, 2);
+  const raw = el("pre");
   const dp = (id, title, ...k) => { const p = panel(id, title); p.body.append(...k); return p.node; };
-  const dataTab = el("div", { class: "stack", hidden: true },
-    dp("frames", "Simulated Frame Sequence", table(["Frame", "Title", "Description", "Tracks", "Flight", "Status", "Focus", "Battery", "Alerts"], D.frames.map((f) => [
+  let framesPanel;
+  if (recorded) {
+    const PAGE = 50;
+    let page = 0;
+    const totalPages = Math.ceil(N / PAGE);
+    const tblWrap = el("div"), pageInfo = el("span", { class: "mut num" });
+    const goNum = el("input", { type: "number", min: 1, max: N, value: 1, "aria-label": "Inspect frame number" });
+    const prevP = btn("Prev page", () => { if (page > 0) { page--; drawPage(); } }, { a: "prevpage" });
+    const nextP = btn("Next page", () => { if (page < totalPages - 1) { page++; drawPage(); } }, { a: "nextpage" });
+    const showRaw = (n) => {
+      const f = frameAt(clamp(n, N));
+      raw.textContent = JSON.stringify({ ...f, observation_count: f.objects.length, sample_objects: f.objects.slice(0, 10) }, null, 2);
+    };
+    const drawPage = () => {
+      const startF = page * PAGE + 1, endF = Math.min(N, startF + PAGE - 1);
+      const rows = [];
+      for (let fn = startF; fn <= endF; fn++) {
+        const f = frameAt(fn);
+        const ids = f.objects.map((o) => o.track_id);
+        rows.push([
+          el("button", { type: "button", class: "link", text: fn, onclick: () => { setTab("ops"); seek(fn); jump(mon.node); } }),
+          f.title, `${ids.length} tracks`, ids.slice(0, 6).join(", ") + (ids.length > 6 ? ` … (+${ids.length - 6})` : ""),
+          f.telemetry.flight_status, zones[f.focus_zone_id]?.name || "", `${f.telemetry.battery_percent}%`,
+          el("div", { class: "links" }, D.events.filter((e) => e.trigger_frame === fn).map((e) => evLink(e.event_id))),
+        ]);
+      }
+      tblWrap.replaceChildren(table(["Frame", "Title", "Count", "Predicted Tracks", "Flight", "Focus", "Battery", "Alerts"], rows));
+      pageInfo.textContent = `Frames ${startF}–${endF} of ${N}`;
+      prevP.disabled = page === 0; nextP.disabled = page >= totalPages - 1;
+    };
+    goNum.addEventListener("change", () => { const fn = clamp(goNum.value, N); goNum.value = fn; page = Math.floor((fn - 1) / PAGE); drawPage(); showRaw(fn); });
+    drawPage(); showRaw(1);
+    framesPanel = dp("frames", "Recorded Video Frames",
+      el("div", { class: "pager" }, prevP, nextP, pageInfo, el("span", { class: "sp" }), el("label", { class: "mut" }, "Jump to frame ", goNum)),
+      tblWrap, el("details", {}, el("summary", { text: "Inspect a full frame record" }), raw));
+  } else {
+    const rawSel = el("select", { "aria-label": "Frame record", onchange: (e) => (raw.textContent = JSON.stringify(D.frames[e.target.value - 1], null, 2)) }, D.frames.map((f) => el("option", { value: f.frame_number, text: `Frame ${f.frame_number}` })));
+    raw.textContent = JSON.stringify(D.frames[0], null, 2);
+    framesPanel = dp("frames", "Simulated Frame Sequence", table(["Frame", "Title", "Description", "Tracks", "Flight", "Status", "Focus", "Battery", "Alerts"], D.frames.map((f) => [
       el("button", { type: "button", class: "link", text: f.frame_number, onclick: () => { setTab("ops"); seek(f.frame_number); jump(mon.node); } }), f.title, f.description, f.objects.map((o) => o.track_id).join(", "),
       f.telemetry.flight_status, f.telemetry.monitoring_status, zones[f.focus_zone_id].name, `${f.telemetry.battery_percent}%`, el("div", { class: "links" }, D.events.filter((e) => e.trigger_frame === f.frame_number).map((e) => evLink(e.event_id)))])),
-      el("details", {}, el("summary", { text: "Inspect a full frame record" }), rawSel, raw)),
+      el("details", {}, el("summary", { text: "Inspect a full frame record" }), rawSel, raw));
+  }
+  const dataTab = el("div", { class: "stack", hidden: true },
+    framesPanel,
     dp("zones", "Fictional Zones", table(["Zone ID", "Name", "Kind", "Alerts", "Rules"], D.zones.map((z) => [z.zone_id, z.name, pretty(z.kind), z.event_count, z.rules.map((r) => D.labels[r.event_type]).join(", ") || "none"]))),
     dp("rules", "Rules and Thresholds", el("p", { class: "mut", text: `Zone stay detection: ${fmt(D.stay)}` }), table(["Rule", "Event type", "Severity", "Zones", "Thresholds", "Meaning"], D.rules.map((r) => [r.rule_id, r.event_type, sevTag(r.severity), r.zones.join(", "), fmt(r.thresholds) || "stay settings", r.meaning]))),
     dp("checks", "Authorization Checks", table(["Track", "Zone", "Frame", "Status", "Fictional record"], D.checks.map((c) => [c.track_id, c.zone_id, c.checked_frame, c.status, c.authorization_ref || "none"]))));
@@ -589,8 +900,8 @@ function start(root, comp) {
 
   function drawHeader() {
     const t = cur().telemetry;
-    status.className = "pill " + (t.monitoring_status === "MONITORING" ? "ok" : "info");
-    status.replaceChildren(el("i"), `Simulated · ${t.monitoring_status}`);
+    status.className = "pill " + (recorded ? "info" : t.monitoring_status === "MONITORING" ? "ok" : "info");
+    status.replaceChildren(el("i"), recorded ? "Simulated telemetry" : `Simulated · ${t.monitoring_status}`);
     const live = st.gemini && !st.forced;
     gem.className = "pill " + (live ? "ok" : "warn");
     gem.replaceChildren(el("i"), live ? "Gemini available" : st.gemini ? "Gemini off · fallback" : "Gemini unavailable · fallback");
@@ -600,15 +911,24 @@ function start(root, comp) {
     const f = cur(), t = f.telemetry;
     root.dataset.frame = frame; root.dataset.event = sel || "";
     drawHeader(); drawMonitor(); drawMap(); drawTele();
-    hudL.replaceChildren(el("b", { class: "live" }, el("i"), "SIMULATED LIVE"), el("span", { class: "cam", text: D.scene.camera }), el("span", { "data-k": "dstatus", text: `DRONE ${t.monitoring_status}` }));
-    hudR.replaceChildren(...[["FRAME", `${frame}/${N}`], ["MODE", t.flight_status], ["BAT", `${t.battery_percent}%`], ["ALT", `${t.altitude_m} m`]].map(([k, v]) => el("span", {}, el("small", { text: k }), v)));
+    hudL.replaceChildren(el("b", { class: "live" }, el("i"), recorded ? "RECORDED FEED" : "SIMULATED LIVE"), el("span", { class: "cam", text: D.scene.camera }),
+      el("span", { "data-k": "dstatus", text: recorded ? "SIMULATED TELEMETRY" : `DRONE ${t.monitoring_status}` }));
+    const hud = [["FRAME", `${frame}/${N}`], ["MODE", t.flight_status], ["BAT", `${t.battery_percent}%`], ["ALT", `${t.altitude_m} m`]];
+    if (recorded) hud.push(["POSITION", `${(cameraVideo.currentTime || 0).toFixed(2)} / ${(Number.isFinite(cameraVideo.duration) ? cameraVideo.duration : N / D.fps).toFixed(2)} s`]);
+    hudR.replaceChildren(...hud.map(([k, v]) => el("span", {}, el("small", { text: k }), v)));
     toast.replaceChildren(el("b", { class: "ftitle", text: f.title }), ...(fired().length ? fired().map((e) => el("button", { type: "button", style: `--c:${SEV[e.severity]}`, onclick: () => select(e.event_id, "evidence") }, sevTag(e.severity), el("span", { text: `${e.label} · ${e.tracks.join(", ")}` }), el("span", { class: "link", text: "Evidence" }))) : [el("span", { class: "mut", text: "No alert fired in this frame" })]));
     range.value = frame; counter.textContent = `${frame} / ${N}`;
     prevB.disabled = frame === 1; nextB.disabled = frame === N; skipB.disabled = !nextAlert(D.events, frame);
     desc.replaceChildren(el("span", { text: f.description.replace(/^\[SIMULATED\]\s*/, "") }), el("small", { class: "mut", text: `${D.events.filter((e) => e.trigger_frame <= frame).length} of ${D.events.length} simulated alerts raised so far` }));
     dets.replaceChildren(...f.objects.map((o) => el("button", { type: "button", class: "det" + (focus === o.track_id ? " on" : ""), style: `--c:${CLS[o.object_type]}`, title: `Box [${o.bbox.join(", ")}] · ${o.obs_id}`, onclick: () => { focus = focus === o.track_id ? null : o.track_id; draw(); } },
       el("i"), el("b", { text: o.track_id }), el("span", { text: `${o.object_type} · ${o.zone_id ? zones[o.zone_id].name : "Outside zones"} · ${o.confidence.toFixed(2)}` }))));
-    for (const c in series) { const s = series[c]; s.now.textContent = s.d.series[frame - 1]; [...s.bars.children].forEach((b, i) => b.classList.toggle("on", i === frame - 1)); }
+    if (recorded) prog.style.width = `${((frame - 1) / Math.max(1, N - 1)) * 100}%`;
+    for (const c in series) {
+      const s = series[c];
+      s.now.textContent = s.d.series[frame - 1];
+      if (s.drawCv) s.drawCv();
+      else [...s.bars.children].forEach((b, i) => b.classList.toggle("on", i === frame - 1));
+    }
     root.querySelectorAll(".al,.lane[data-ev]").forEach((n) => n.classList.toggle("on", n.dataset.ev === sel));
     const vis = new Set(filterEvents(D.events, filter).map((e) => e.event_id));
     lanes.querySelectorAll(".lane[data-ev]").forEach((n) => n.classList.toggle("dim", !vis.has(n.dataset.ev)));
@@ -620,11 +940,13 @@ function start(root, comp) {
     C = c; const prev = st; st = c.data.state;
     const answered = st.seq !== prev.seq;
     if (answered || (waiting !== null && st.seq !== waiting)) waiting = null;
-    if (answered && byId[st.event] && sel === askedFor && st.event !== sel) { sel = st.event; drawEvidence(); }
+    if (answered && byId[st.event] && sel === askedFor && st.event !== sel) {
+      if (recorded) select(st.event, "monitor"); else { sel = st.event; drawEvidence(); }
+    }
     draw(); fillPop();
     if (waiting === null && (answered || JSON.stringify([st.messages.length, st.forced, st.gemini, st.error]) !== JSON.stringify([prev.messages.length, prev.forced, prev.gemini, prev.error]))) drawChat();
   }
   setTab(tab); setPlay(); applyFilter(); drawEvidence(); drawChat();
   requestAnimationFrame(() => { const i = list.querySelector(".al.on"); if (i) list.scrollTop = Math.max(0, i.offsetTop - 8); });
-  return { update, destroy: () => { stop(true); clearTimeout(syncT); document.removeEventListener("click", outside); } };
+  return { update, destroy: () => { stop(true); if (stopVideoLoop) stopVideoLoop(); clearTimeout(syncT); document.removeEventListener("click", outside); } };
 }
