@@ -1,0 +1,101 @@
+{
+  "rules": {
+    "LOITERING": {
+      "enabled": true,
+      "group": "loitering",
+      "description": "A non-resident person remains in a monitored zone longer than its loitering limit.",
+      "exempt_roles": ["resident"],
+      "severity": {"day": "MEDIUM", "night": "HIGH"},
+      "recommendation": "Dispatch the on-duty guard to {zone} to ask the person's purpose and check the visitor log."
+    },
+    "PARKING_OVERSTAY": {
+      "enabled": true,
+      "group": "parking",
+      "description": "A vehicle remains in a parking zone longer than the configured limit.",
+      "escalate_factor": 2.0,
+      "severity": {"base": "MEDIUM", "escalated": "HIGH"},
+      "recommendation": "Contact the registered host or owner of {entity} and ask for the vehicle to be moved from {zone}."
+    },
+    "VEHICLE_RESTRICTED_ZONE": {
+      "enabled": true,
+      "group": "intrusion",
+      "description": "A vehicle enters a zone where its class, access role or time of day is not permitted.",
+      "severity": {"base": "HIGH"},
+      "recommendation": "Send a guard to {zone} and direct {entity} to an authorised parking area."
+    },
+    "PERSON_RESTRICTED_ZONE": {
+      "enabled": true,
+      "group": "intrusion",
+      "description": "A person is inside a restricted zone during restricted hours or enters the property outside the main gate.",
+      "severity": {"base": "HIGH", "breach": "CRITICAL"},
+      "recommendation": "Alert the security supervisor, send guards to {zone} immediately and keep the drone on {entity}."
+    },
+    "UNVERIFIED_VEHICLE": {
+      "enabled": true,
+      "group": "unverified",
+      "description": "A vehicle has no match in the simulated gate registry.",
+      "high_zones": ["resident_parking"],
+      "severity": {"base": "MEDIUM", "elevated": "HIGH"},
+      "recommendation": "Verify the driver and host of {entity} at the gate desk and hold further access until confirmed."
+    },
+    "SUSPICIOUS_MOVEMENT": {
+      "enabled": true,
+      "group": "movement",
+      "description": "A non-resident person revisits several monitored zones in a short window or follows a flagged route.",
+      "exempt_roles": ["resident"],
+      "window_minutes": 15,
+      "min_distinct_zones": 3,
+      "min_revisits": 2,
+      "ignored_zones": ["main_gate"],
+      "flagged_routes": [["boundary", "resident_parking"], ["boundary", "entrance_a"], ["boundary", "entrance_b"]],
+      "severity": {"day": "MEDIUM", "night": "HIGH"},
+      "recommendation": "Have a guard intercept {entity} near {zone} and review the full route taken today."
+    },
+    "AFTER_HOURS_PRESENCE": {
+      "enabled": true,
+      "group": "after_hours",
+      "description": "A person is present in a zone outside its opening hours.",
+      "severity": {"resident": "LOW", "other": "MEDIUM"},
+      "recommendation": "Ask the patrol guard to check {zone} and remind occupants of its opening hours."
+    },
+    "REPEAT_ENTRY": {
+      "enabled": true,
+      "group": "repeat",
+      "description": "The same non-resident vehicle enters the property repeatedly on the same day.",
+      "exempt_roles": ["resident"],
+      "min_entries": 2,
+      "severity": {"base": "LOW"},
+      "recommendation": "Confirm with the host that the repeat visit by {entity} is expected."
+    },
+    "GATE_OBSTRUCTION": {
+      "enabled": true,
+      "group": "emergency",
+      "description": "A vehicle stays stopped in the main gate lane longer than allowed.",
+      "blocking_activities": ["stopped", "blocking"],
+      "severity": {"day": "HIGH", "night": "CRITICAL"},
+      "recommendation": "Clear the gate lane now: send the guard to {entity} at {zone} and keep the emergency access route open."
+    },
+    "LOW_BATTERY": {
+      "enabled": true,
+      "group": "telemetry",
+      "description": "Drone battery falls below the configured warning or critical level.",
+      "low_percent": 30,
+      "critical_percent": 20,
+      "severity": {"base": "MEDIUM", "critical": "CRITICAL"},
+      "recommendation": "Return {entity} to the dock to recharge and switch to guard patrols until it is available."
+    },
+    "TELEMETRY_WARNING": {
+      "enabled": true,
+      "group": "telemetry",
+      "description": "Drone link quality, GPS satellites, altitude or speed is outside safe limits.",
+      "min_link_quality": 50,
+      "critical_link_quality": 30,
+      "min_gps_satellites": 8,
+      "min_altitude_m": 10,
+      "max_altitude_m": 60,
+      "max_speed_mps": 10,
+      "severity": {"base": "MEDIUM", "elevated": "HIGH"},
+      "recommendation": "Pause the patrol, check the {entity} link and position, and recall it to the dock if the warning persists."
+    }
+  }
+}

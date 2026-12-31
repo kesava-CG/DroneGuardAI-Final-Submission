@@ -1,0 +1,11 @@
+# Query-only Streamlit deployment for Python 3.14.
+# Do not add torch, tensorflow, or ultralytics here.
+# numpy and opencv-python-headless are required because the published
+# telemetry module imports them at load time. The dashboard does not rerun
+# detection, tracking, or telemetry generation.
+streamlit==1.69.0
+pandas==3.1.2
+requests==2.34.2
+numpy==2.6.0
+opencv-python-headless==5.1.0.95
+pyarrow==26.0.1

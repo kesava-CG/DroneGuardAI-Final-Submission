@@ -1,0 +1,6 @@
+{
+  "visdrone": {
+    "usage_rights": "unconfirmed",
+    "note": "Set to \"confirmed\" only after the usage rights for this deployment have been confirmed in writing."
+  }
+}

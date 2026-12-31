@@ -1,0 +1,124 @@
+{
+  "property_id": "SIM-PROP-MAPLE-GROVE",
+  "name": "Maple Grove Residency",
+  "description": "Fictional two-tower residential apartment complex monitored by one docked drone.",
+  "simulated_date": "2026-06-15",
+  "utc_offset": "+05:30",
+  "layout": {"width": 100, "height": 70, "units": "schematic units, not surveyed coordinates"},
+  "drone": {
+    "drone_id": "SIM-DRONE-01",
+    "dock": [50, 8],
+    "cruise_altitude_m": 30,
+    "cruise_speed_mps": 4.0,
+    "battery_drain_per_min": 1.2
+  },
+  "night_hours": ["22:00", "06:00"],
+  "zones": [
+    {
+      "zone_id": "main_gate",
+      "name": "Main Gate",
+      "zone_group": "Main Gate",
+      "purpose": "Single controlled entry and exit point for residents, visitors and service vehicles.",
+      "aliases": ["main gate", "gate", "front gate", "entry gate"],
+      "rect": [40, 4, 60, 16],
+      "neighbors": ["visitor_parking", "resident_parking", "entrance_a", "entrance_b", "common_area"],
+      "allowed_classes": ["person", "bicycle", "car", "motorcycle", "bus", "truck"],
+      "allowed_vehicle_roles": ["resident", "visitor", "service", "unverified"],
+      "rules": {
+        "loitering": {"day_minutes": 10, "night_minutes": 5},
+        "gate_obstruction": {"minutes": 5}
+      }
+    },
+    {
+      "zone_id": "visitor_parking",
+      "name": "Visitor Parking",
+      "zone_group": "Visitor Parking",
+      "purpose": "Short-stay parking for guests, deliveries and scheduled service vehicles.",
+      "aliases": ["visitor parking", "visitors parking", "visitor's parking", "guest parking"],
+      "rect": [6, 12, 36, 30],
+      "neighbors": ["main_gate", "entrance_a", "common_area", "boundary"],
+      "allowed_classes": ["person", "bicycle", "car", "motorcycle", "truck"],
+      "allowed_vehicle_roles": ["resident", "visitor", "service", "unverified"],
+      "class_hours": {"truck": ["08:00", "20:00"]},
+      "rules": {"parking_overstay": {"minutes": 120}}
+    },
+    {
+      "zone_id": "resident_parking",
+      "name": "Resident Parking",
+      "zone_group": "Resident Parking",
+      "purpose": "Dedicated parking for vehicles registered to residents.",
+      "aliases": ["resident parking", "residents parking", "resident's parking", "residents' parking"],
+      "rect": [64, 12, 94, 30],
+      "neighbors": ["main_gate", "entrance_b", "common_area", "boundary"],
+      "allowed_classes": ["person", "bicycle", "car", "motorcycle"],
+      "allowed_vehicle_roles": ["resident", "unverified"],
+      "rules": {"parking_overstay": {"minutes": 720}}
+    },
+    {
+      "zone_id": "entrance_a",
+      "name": "Building Entrance A",
+      "zone_group": "Building Entrances",
+      "purpose": "Pedestrian lobby entrance to Tower A.",
+      "aliases": ["entrance a", "tower a", "building entrance a", "lobby a"],
+      "rect": [8, 40, 30, 62],
+      "neighbors": ["main_gate", "visitor_parking", "common_area", "entrance_b", "boundary"],
+      "allowed_classes": ["person", "bicycle"],
+      "allowed_vehicle_roles": ["resident", "visitor", "service", "unverified"],
+      "rules": {"loitering": {"day_minutes": 10, "night_minutes": 5}}
+    },
+    {
+      "zone_id": "entrance_b",
+      "name": "Building Entrance B",
+      "zone_group": "Building Entrances",
+      "purpose": "Pedestrian lobby entrance to Tower B.",
+      "aliases": ["entrance b", "tower b", "building entrance b", "lobby b"],
+      "rect": [70, 40, 92, 62],
+      "neighbors": ["main_gate", "resident_parking", "common_area", "entrance_a", "boundary"],
+      "allowed_classes": ["person", "bicycle"],
+      "allowed_vehicle_roles": ["resident", "visitor", "service", "unverified"],
+      "rules": {"loitering": {"day_minutes": 10, "night_minutes": 5}}
+    },
+    {
+      "zone_id": "boundary",
+      "name": "Apartment Boundary",
+      "zone_group": "Apartment Boundary",
+      "purpose": "Perimeter strip inside the compound wall. Not an access route.",
+      "aliases": ["apartment boundary", "boundary", "perimeter", "compound wall", "wall"],
+      "rect": [0, 0, 100, 70],
+      "perimeter": true,
+      "neighbors": ["visitor_parking", "resident_parking", "entrance_a", "entrance_b", "common_area"],
+      "allowed_classes": ["person"],
+      "allowed_vehicle_roles": [],
+      "rules": {"person_restricted": {"hours": ["22:00", "06:00"]}}
+    },
+    {
+      "zone_id": "common_area",
+      "name": "Playground / Common Area",
+      "zone_group": "Playground / Common Area",
+      "purpose": "Shared playground and open space for residents and their guests.",
+      "aliases": ["playground", "common area", "park", "garden"],
+      "rect": [36, 34, 64, 62],
+      "neighbors": ["main_gate", "visitor_parking", "resident_parking", "entrance_a", "entrance_b", "boundary"],
+      "allowed_classes": ["person", "bicycle"],
+      "allowed_vehicle_roles": ["resident", "visitor", "service", "unverified"],
+      "rules": {"after_hours": {"open_hours": ["06:00", "21:00"]}}
+    }
+  ],
+  "group_aliases": {
+    "Building Entrances": ["building entrances", "building entrance", "entrances", "entrance", "lobby"]
+  },
+  "vehicle_registry": [
+    {"registration": "SIM-REG-1001", "role": "resident", "holder": "Unit A-101"},
+    {"registration": "SIM-REG-1002", "role": "resident", "holder": "Unit A-204"},
+    {"registration": "SIM-REG-1003", "role": "resident", "holder": "Unit B-302"},
+    {"registration": "SIM-REG-1004", "role": "resident", "holder": "Unit B-110"},
+    {"registration": "SIM-REG-1005", "role": "resident", "holder": "Unit A-305"},
+    {"registration": "SIM-REG-2001", "role": "visitor", "holder": "Guest of A-204"},
+    {"registration": "SIM-REG-2002", "role": "visitor", "holder": "Guest of B-302"},
+    {"registration": "SIM-REG-2003", "role": "visitor", "holder": "Guest of B-110"},
+    {"registration": "SIM-REG-2004", "role": "visitor", "holder": "Guest of A-305"},
+    {"registration": "SIM-REG-3001", "role": "service", "holder": "School transport pass"},
+    {"registration": "SIM-REG-3002", "role": "service", "holder": "Maintenance contractor pass"},
+    {"registration": "SIM-REG-3003", "role": "service", "holder": "Delivery pass"}
+  ]
+}

@@ -1,0 +1,57 @@
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.streamlit/credentials.toml
+**/secrets.toml
+**/credentials.json
+*.pem
+*.key
+
+# Local/private data and development environments
+local/
+data/
+models/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.log
+.streamlit/cache/
+
+# Keep only the public simulated apartment database from outputs
+outputs/*
+!outputs/apartment_sim/
+outputs/apartment_sim/*
+!outputs/apartment_sim/v1/
+outputs/apartment_sim/v1/*
+!outputs/apartment_sim/v1/apartment_scenarios.sqlite
+
+# Never track media, databases, model weights, or temporary SQLite files
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.pt
+*.pth
+*.onnx
+*.engine
+!outputs/apartment_sim/v1/apartment_scenarios.sqlite
+# Approved KIOS public-submission runtime assets only
+!outputs/kios_sim/
+outputs/kios_sim/*
+!outputs/kios_sim/v1-public/
+outputs/kios_sim/v1-public/*
+!outputs/kios_sim/v1-public/kios_playback.mp4
+!outputs/kios_sim/v1-public/kios_sim.sqlite
+outputs/kios_sim/v1-public/kios_eval.sqlite
+outputs/kios_sim/privacy_candidate/
+outputs/kios_sim/privacy_review/
+outputs/kios_sim/local_preview_screenshots/

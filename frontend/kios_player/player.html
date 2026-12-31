@@ -1,0 +1,48 @@
+<div class="kp" tabindex="0">
+  <div class="kp-main">
+    <section class="kp-left">
+      <div class="kp-badges">
+        <span class="b real">RECORDED DRONE FEED — KIOS DATASET</span>
+        <span class="b pred">MODEL PREDICTION: P- tracks</span>
+        <span class="b sim sec-only">SIMULATED: zones &amp; events</span>
+      </div>
+      <div class="kp-stage">
+        <video muted playsinline preload="auto"></video>
+        <canvas></canvas>
+        <div class="kp-stamp"></div>
+        <div class="kp-msg">Loading video…</div>
+      </div>
+      <div class="kp-bar">
+        <button data-a="play" class="primary">Play</button>
+        <button data-a="-10" title="Back 10 frames">−10</button>
+        <button data-a="-1" title="Previous frame">◀ 1</button>
+        <button data-a="1" title="Next frame">1 ▶</button>
+        <button data-a="10" title="Forward 10 frames">+10</button>
+        <label>Frame <input type="number" class="kp-num" min="1"></label>
+        <span class="kp-total"></span>
+        <span class="kp-position" aria-live="polite"></span>
+        <label>Speed <select class="kp-rate"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+      </div>
+      <input type="range" class="kp-range" min="1" value="1" aria-label="Frame slider">
+      <div class="kp-bar">
+        <label><input type="checkbox" class="t-tracks" checked> Predicted tracks</label>
+        <label><input type="checkbox" class="t-labels" checked> All track labels + confidence</label>
+        <label class="sec-only"><input type="checkbox" class="t-zones" checked> Fictional zones</label>
+      </div>
+      <div class="kp-legend sec-only"></div>
+      <div class="sec-only">
+        <h4>Alert timeline <span class="b sim">SIMULATED</span></h4>
+        <div class="kp-timeline"><div class="kp-head"></div></div>
+        <div class="kp-axis"><span>frame 1</span><span class="kp-end"></span></div>
+      </div>
+      <div class="kp-status"></div>
+    </section>
+    <section class="kp-right sec-only">
+      <h4>Alerts <span class="b sim">SIMULATED</span></h4>
+      <select class="kp-filter" aria-label="Filter alerts"></select>
+      <div class="kp-list"></div>
+      <h4>Event evidence</h4>
+      <div class="kp-evidence"><p class="muted">Select an alert to jump to its evidence frame.</p></div>
+    </section>
+  </div>
+</div>

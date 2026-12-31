@@ -1,0 +1,56 @@
+{
+  "manifest_schema": 1,
+  "asset_version": "v1",
+  "release": {
+    "status": "approved_for_submission",
+    "privacy_review": "approved",
+    "privacy_approval_date": "2026-12-31",
+    "privacy_approval_scope": "Original KIOS video and the included derived person/car detections, predicted tracking IDs, confidence values, and movement trails.",
+    "publication_status": "not_pushed"
+  },
+  "compatibility": {
+    "sequence_id": "KIOS-CLIP-06",
+    "prediction_sha256": "84ca060e3588938c2903af1618c32505e82828fd034ec2b730a3e70525dcd4da",
+    "fixtures_sha256": "d1021815f91c4a8d8944ca00b07ca40836dd5620821f50661c4c992d52282737",
+    "policy_version": "1.0",
+    "frames": 1026
+  },
+  "provenance": {
+    "title": "Aerial Dataset for Car and Person Detection",
+    "creators": [
+      "Alexandros Vasileiadis",
+      "Antonis Savva",
+      "Christos Kyrkou"
+    ],
+    "publisher": "Zenodo",
+    "doi": "10.5281/zenodo.21216709",
+    "source_url": "https://doi.org/10.5281/zenodo.21216709",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "citation": "Vasileiadis, A., Savva, A., & Kyrkou, C. (2026). Aerial Dataset for Car and Person Detection [Dataset]. Zenodo. https://doi.org/10.5281/zenodo.21216709",
+    "source_archive": "40m-random-walking.zip",
+    "source_clip": "KIOS-CLIP-06",
+    "modifications": "Source JPEG frames were reconstructed and re-encoded as an H.264 MP4. The dashboard overlays saved YOLO person and car detections, ByteTrack predicted IDs, confidence values, and movement trails from the included prediction database. Playback assumes 24 FPS; the original capture frame rate is unknown. The 14 rules-based security events and all telemetry are simulated.",
+    "disclaimer": "Provided as-is under CC BY 4.0. The creators do not endorse this project."
+  },
+  "assets": [
+    {
+      "filename": "kios_sim.sqlite",
+      "version": "v1",
+      "url": "https://github.com/kesava-CG/DroneGuard---AI/releases/download/kios-sim-v1/kios_sim.sqlite",
+      "size_bytes": 8294400,
+      "sha256": "e254ba16b0ec0b84500782289cb08389f325bb74ae3d2430a29d480f70b0af9e",
+      "required": true,
+      "provenance": "Saved YOLO person/car predictions and ByteTrack predicted observations, fictional zones and authorizations, 14 simulated events, and simulated telemetry. Contains no ground-truth identity matches."
+    },
+    {
+      "filename": "kios_playback.mp4",
+      "version": "v1",
+      "url": "https://github.com/kesava-CG/DroneGuard---AI/releases/download/kios-sim-v1/kios_playback.mp4",
+      "size_bytes": 29854774,
+      "sha256": "73c1f6996d390d50ac6582bde5c0d2cdef0b83190c24d3c11b48b49644c3fbb6",
+      "required": true,
+      "provenance": "Original KIOS drone footage reconstructed from dataset frames and re-encoded as H.264. The source capture FPS is unknown; playback assumes 24 FPS."
+    }
+  ]
+}

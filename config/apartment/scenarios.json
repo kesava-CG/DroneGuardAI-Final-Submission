@@ -1,0 +1,208 @@
+{
+  "seed": 42,
+  "dataset_version": "v1",
+  "notes": "Authoring script for the simulator. 'actors' and 'expected_alerts' are generator and test inputs only; the rule engine never sees actor keys or expected alerts.",
+  "actors": {
+    "white_sedan": {"class": "car", "color": "white", "make": "Velora", "model": "Aster sedan", "registration": "SIM-REG-1001"},
+    "grey_suv": {"class": "car", "color": "grey", "make": "Norvik", "model": "Trail SUV", "registration": "SIM-REG-1002"},
+    "black_moto": {"class": "motorcycle", "color": "black", "make": "Kestrin", "model": "Dash 150 motorcycle", "registration": "SIM-REG-1003"},
+    "green_cycle": {"class": "bicycle", "color": "green", "make": "Pedalo", "model": "Loop bicycle", "registration": "SIM-REG-1004"},
+    "silver_hatch": {"class": "car", "color": "silver", "make": "Velora", "model": "Pip hatchback", "registration": "SIM-REG-1005"},
+    "red_hatch": {"class": "car", "color": "red", "make": "Velora", "model": "Pip hatchback", "registration": "SIM-REG-2001"},
+    "maroon_sedan": {"class": "car", "color": "maroon", "make": "Norvik", "model": "Glide sedan", "registration": "SIM-REG-2002"},
+    "orange_moto": {"class": "motorcycle", "color": "orange", "make": "Kestrin", "model": "Zip scooter", "registration": "SIM-REG-2003"},
+    "brown_suv": {"class": "car", "color": "brown", "make": "Norvik", "model": "Trail SUV", "registration": "SIM-REG-2004"},
+    "school_bus": {"class": "bus", "color": "yellow", "make": "Transio", "model": "Campus school bus", "registration": "SIM-REG-3001"},
+    "blue_pickup": {"class": "truck", "color": "blue", "make": "Haulmark", "model": "Ranger pickup truck", "registration": "SIM-REG-3002"},
+    "delivery_truck": {"class": "truck", "color": "white", "make": "Haulmark", "model": "Box delivery truck", "registration": "SIM-REG-3003"},
+    "unknown_car": {"class": "car", "color": "dark green", "make": "Velora", "model": "Aster sedan", "registration": "SIM-REG-9001"},
+
+    "night_loiterer": {"class": "person", "description": "person in a dark hooded jacket", "pass": "none"},
+    "wall_climber": {"class": "person", "description": "person in black clothing with a backpack", "pass": "none"},
+    "walker_1": {"class": "person", "description": "resident in a blue tracksuit", "pass": "resident"},
+    "walker_2": {"class": "person", "description": "resident in a white kurta", "pass": "resident"},
+    "commuter": {"class": "person", "description": "resident carrying a laptop bag", "pass": "resident"},
+    "student_1": {"class": "person", "description": "student with a red school bag", "pass": "resident"},
+    "student_2": {"class": "person", "description": "student with a yellow school bag", "pass": "resident"},
+    "guest_wait": {"class": "person", "description": "visitor in a beige shirt", "pass": "visitor"},
+    "parent_1": {"class": "person", "description": "resident pushing a stroller", "pass": "resident"},
+    "child_1": {"class": "person", "description": "child in a green t-shirt", "pass": "resident"},
+    "courier": {"class": "person", "description": "courier in an orange vest", "pass": "service"},
+    "wanderer": {"class": "person", "description": "visitor in a grey cap", "pass": "visitor"},
+    "late_guest": {"class": "person", "description": "visitor in a checked shirt", "pass": "visitor"},
+    "late_resident": {"class": "person", "description": "resident in a navy jacket", "pass": "resident"},
+    "guard": {"class": "person", "description": "security guard in uniform", "pass": "resident"}
+  },
+  "scenarios": [
+    {
+      "scenario_id": "S01", "title": "Midnight loitering at the main gate", "category": "security",
+      "start": "00:00", "end": "00:20", "sample_seconds": 10, "focus_zone": "main_gate",
+      "visits": [
+        {"actor": "night_loiterer", "at": "00:01", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 12, "waiting"]]}
+      ],
+      "expected_alerts": [["LOITERING", "HIGH", "main_gate"]]
+    },
+    {
+      "scenario_id": "S02", "title": "Boundary wall intrusion at night", "category": "security",
+      "start": "02:00", "end": "02:20", "sample_seconds": 10, "focus_zone": "boundary",
+      "visits": [
+        {"actor": "wall_climber", "at": "02:03", "entry": "boundary", "exit": true,
+         "legs": [["boundary", 4, "climbing over the wall"], ["visitor_parking", 5, "walking between cars"], ["boundary", 3, "leaving over the wall"]]}
+      ],
+      "expected_alerts": [["PERSON_RESTRICTED_ZONE", "CRITICAL", "boundary"], ["PERSON_RESTRICTED_ZONE", "HIGH", "boundary"]]
+    },
+    {
+      "scenario_id": "S03", "title": "Morning walkers and cyclist", "category": "normal",
+      "start": "06:30", "end": "07:00", "sample_seconds": 20, "focus_zone": "common_area",
+      "visits": [
+        {"actor": "walker_1", "at": "06:31", "entry": "inside", "exit": false,
+         "legs": [["entrance_a", 1, "walking out"], ["common_area", 20, "jogging"], ["entrance_a", 1, "walking in"]]},
+        {"actor": "walker_2", "at": "06:34", "entry": "inside", "exit": true,
+         "legs": [["entrance_b", 1, "walking out"], ["common_area", 12, "walking"], ["main_gate", 1, "leaving"]]},
+        {"actor": "green_cycle", "at": "06:36", "entry": "inside", "exit": true,
+         "legs": [["resident_parking", 1, "leaving the bay"], ["common_area", 8, "cycling"], ["main_gate", 1, "leaving"]]}
+      ],
+      "expected_alerts": []
+    },
+    {
+      "scenario_id": "S04", "title": "Morning resident commute", "category": "normal",
+      "start": "08:00", "end": "08:28", "sample_seconds": 20, "focus_zone": "main_gate",
+      "visits": [
+        {"actor": "white_sedan", "at": "08:01", "entry": "inside", "exit": true,
+         "legs": [["resident_parking", 2, "leaving the bay"], ["main_gate", 1, "leaving"]]},
+        {"actor": "black_moto", "at": "08:05", "entry": "inside", "exit": true,
+         "legs": [["resident_parking", 1, "leaving the bay"], ["main_gate", 1, "leaving"]]},
+        {"actor": "grey_suv", "at": "08:10", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 1, "entering"], ["resident_parking", 8, "parked"]]},
+        {"actor": "green_cycle", "at": "08:14", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 1, "entering"], ["resident_parking", 4, "parked"]]},
+        {"actor": "commuter", "at": "08:18", "entry": "inside", "exit": true,
+         "legs": [["entrance_a", 1, "walking out"], ["main_gate", 2, "leaving"]]},
+        {"actor": "walker_2", "at": "08:21", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 1, "entering"], ["entrance_b", 2, "walking in"]]}
+      ],
+      "expected_alerts": []
+    },
+    {
+      "scenario_id": "S05", "title": "School bus pickup", "category": "normal",
+      "start": "08:30", "end": "08:55", "sample_seconds": 15, "focus_zone": "main_gate",
+      "visits": [
+        {"actor": "student_1", "at": "08:32", "entry": "inside", "exit": true,
+         "legs": [["entrance_a", 1, "walking out"], ["main_gate", 8, "waiting for the school bus"]]},
+        {"actor": "student_2", "at": "08:33", "entry": "inside", "exit": true,
+         "legs": [["entrance_b", 1, "walking out"], ["main_gate", 7, "waiting for the school bus"]]},
+        {"actor": "school_bus", "at": "08:37", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 4, "stopped"]]},
+        {"actor": "guest_wait", "at": "08:42", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 9, "waiting for host"], ["entrance_a", 1, "walking in"]]}
+      ],
+      "expected_alerts": []
+    },
+    {
+      "scenario_id": "S06", "title": "Contractor pickup first visit", "category": "normal",
+      "start": "09:58", "end": "10:35", "sample_seconds": 20, "focus_zone": "visitor_parking",
+      "visits": [
+        {"actor": "blue_pickup", "fixed_time": true, "at": "10:00", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 1, "entering"], ["visitor_parking", 28, "parked for maintenance work"], ["main_gate", 1, "leaving"]]}
+      ],
+      "expected_alerts": []
+    },
+    {
+      "scenario_id": "S07", "title": "Visitor parking overstay", "category": "security",
+      "start": "12:00", "end": "14:50", "sample_seconds": 120, "focus_zone": "visitor_parking",
+      "telemetry": {"drain_per_min": 0.3, "mode": "HOVER"},
+      "visits": [
+        {"actor": "red_hatch", "at": "12:02", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 2, "entering"], ["visitor_parking", 150, "parked"], ["main_gate", 2, "leaving"]]},
+        {"actor": "maroon_sedan", "at": "12:10", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 2, "entering"], ["visitor_parking", 110, "parked"], ["main_gate", 2, "leaving"]]}
+      ],
+      "expected_alerts": [["PARKING_OVERSTAY", "MEDIUM", "visitor_parking"]]
+    },
+    {
+      "scenario_id": "S08", "title": "Motorcycle in the playground and pickup returns", "category": "security",
+      "start": "15:55", "end": "16:30", "sample_seconds": 20, "focus_zone": "common_area",
+      "visits": [
+        {"actor": "blue_pickup", "fixed_time": true, "at": "16:00", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 1, "entering"], ["visitor_parking", 24, "parked for maintenance work"], ["main_gate", 1, "leaving"]]},
+        {"actor": "orange_moto", "at": "16:05", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 1, "entering"], ["common_area", 6, "riding through the playground"], ["visitor_parking", 8, "parked"], ["main_gate", 1, "leaving"]]}
+      ],
+      "expected_alerts": [["REPEAT_ENTRY", "LOW", "main_gate"], ["VEHICLE_RESTRICTED_ZONE", "HIGH", "common_area"]]
+    },
+    {
+      "scenario_id": "S09", "title": "Unverified car in resident parking", "category": "security",
+      "start": "16:40", "end": "17:15", "sample_seconds": 20, "focus_zone": "resident_parking",
+      "visits": [
+        {"actor": "unknown_car", "at": "16:42", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 2, "entering"], ["resident_parking", 20, "parked"], ["main_gate", 1, "leaving"]]},
+        {"actor": "white_sedan", "at": "16:50", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 1, "entering"], ["resident_parking", 10, "parked"]]}
+      ],
+      "expected_alerts": [["UNVERIFIED_VEHICLE", "HIGH", "resident_parking"]]
+    },
+    {
+      "scenario_id": "S10", "title": "Evening families and delivery", "category": "normal",
+      "start": "17:30", "end": "18:15", "sample_seconds": 30, "focus_zone": "common_area",
+      "telemetry": {"drain_per_min": 0.8},
+      "visits": [
+        {"actor": "parent_1", "at": "17:31", "entry": "inside", "exit": false,
+         "legs": [["entrance_b", 1, "walking out"], ["common_area", 35, "relaxing"], ["entrance_b", 1, "walking in"]]},
+        {"actor": "child_1", "at": "17:32", "entry": "inside", "exit": false,
+         "legs": [["entrance_a", 1, "walking out"], ["common_area", 30, "playing"], ["entrance_a", 1, "walking in"]]},
+        {"actor": "delivery_truck", "at": "17:35", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 1, "entering"], ["visitor_parking", 20, "unloading"], ["main_gate", 1, "leaving"]]},
+        {"actor": "courier", "at": "17:38", "entry": "inside", "exit": false,
+         "legs": [["visitor_parking", 1, "collecting parcels"], ["entrance_a", 6, "delivering parcels"], ["visitor_parking", 1, "returning to the truck"]]},
+        {"actor": "black_moto", "at": "17:50", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 1, "entering"], ["resident_parking", 10, "parked"]]},
+        {"actor": "silver_hatch", "at": "17:55", "entry": "gate", "exit": false,
+         "legs": [["main_gate", 1, "entering"], ["resident_parking", 10, "parked"]]}
+      ],
+      "expected_alerts": []
+    },
+    {
+      "scenario_id": "S11", "title": "Suspicious circling between zones", "category": "security",
+      "start": "19:00", "end": "19:25", "sample_seconds": 15, "focus_zone": "entrance_a",
+      "visits": [
+        {"actor": "wanderer", "at": "19:01", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 1, "entering"], ["entrance_a", 2, "looking around"], ["entrance_b", 2, "looking around"], ["resident_parking", 2, "walking between cars"], ["entrance_b", 2, "looking around"], ["entrance_a", 2, "looking around"], ["main_gate", 1, "leaving"]]}
+      ],
+      "expected_alerts": [["SUSPICIOUS_MOVEMENT", "MEDIUM", "entrance_a"]]
+    },
+    {
+      "scenario_id": "S12", "title": "Low battery and weak drone link", "category": "safety",
+      "start": "20:30", "end": "20:55", "sample_seconds": 15, "focus_zone": "common_area",
+      "telemetry": {"start_battery": 42, "drain_per_min": 1.4, "return_below": 20,
+                    "faults": [{"from": "20:36", "to": "20:40", "link_quality": 25, "gps_satellites": 6}]},
+      "visits": [
+        {"actor": "walker_1", "at": "20:31", "entry": "inside", "exit": false,
+         "legs": [["common_area", 15, "walking"], ["entrance_a", 1, "walking in"]]}
+      ],
+      "expected_alerts": [["TELEMETRY_WARNING", "HIGH", "common_area"], ["LOW_BATTERY", "CRITICAL", "common_area"]]
+    },
+    {
+      "scenario_id": "S13", "title": "Late visitor lingering at Entrance B", "category": "security",
+      "start": "22:30", "end": "22:55", "sample_seconds": 15, "focus_zone": "entrance_b",
+      "visits": [
+        {"actor": "late_guest", "at": "22:31", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 2, "entering"], ["entrance_b", 11, "waiting outside the lobby"], ["main_gate", 1, "leaving"]]},
+        {"actor": "late_resident", "at": "22:36", "entry": "inside", "exit": false,
+         "legs": [["entrance_a", 1, "walking out"], ["common_area", 6, "walking"], ["entrance_a", 1, "walking in"]]}
+      ],
+      "expected_alerts": [["AFTER_HOURS_PRESENCE", "LOW", "common_area"], ["LOITERING", "HIGH", "entrance_b"]]
+    },
+    {
+      "scenario_id": "S14", "title": "Emergency: car blocking the main gate at night", "category": "emergency",
+      "start": "23:15", "end": "23:40", "sample_seconds": 15, "focus_zone": "main_gate",
+      "visits": [
+        {"actor": "brown_suv", "at": "23:17", "entry": "gate", "exit": true,
+         "legs": [["main_gate", 14, "blocking"]]},
+        {"actor": "guard", "at": "23:25", "entry": "inside", "exit": false,
+         "legs": [["main_gate", 8, "responding to the obstruction"]]}
+      ],
+      "expected_alerts": [["GATE_OBSTRUCTION", "CRITICAL", "main_gate"]]
+    }
+  ]
+}
