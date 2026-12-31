@@ -21,9 +21,12 @@ export default function (component) {
   if (root._kp) { root._kp.update(data); return () => root._kp.destroy(); }
   let dead = false, api = null, pending = data;
   root._kp = { update: (d) => (api ? api.update(d) : (pending = d)), destroy: () => { dead = true; if (api) api.destroy(); delete root._kp; } };
-  fetch(data.payload).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((p) => { if (!dead) { api = start(root, p, pending); } })
-    .catch((e) => { root.querySelector(".kp-msg").textContent = "Could not load overlay data: " + e.message; });
+  try {
+    if (!data.payload || !Array.isArray(data.payload.tracks)) throw new Error("invalid overlay data");
+    api = start(root, data.payload, pending);
+  } catch (e) {
+    root.querySelector(".kp-msg").textContent = "Could not load overlay data: " + e.message;
+  }
   return () => { if (root._kp) root._kp.destroy(); };
 }
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 import os
@@ -133,7 +132,7 @@ def _video(path: str, mtime: float) -> bytes:
 
 
 @st.cache_data(show_spinner=False)
-def payload(path: str, mtime: float) -> bytes:
+def payload(path: str, mtime: float) -> dict:
     t = load_tools(path, mtime)
     base = {"frames": t.meta["frames"], "width": t.meta["width"], "height": t.meta["height"],
             "fps": t.meta["assumed_playback_fps"], "disclaimer": DISCLAIMER,
@@ -143,7 +142,7 @@ def payload(path: str, mtime: float) -> bytes:
     base.update(zones=list(t.zones.values()), events=t.events, types=list(EVENT_TYPES),
                 telemetry=[[r["altitude_m"], r["battery_percent"], r["link_quality_percent"]]
                            for r in t._q("SELECT * FROM sim_telemetry ORDER BY frame_number")])
-    return json.dumps(base, separators=(",", ":")).encode()
+    return base
 
 
 def _media(blob: bytes, mime: str, name: str) -> str:
@@ -155,7 +154,7 @@ def player(folder: Path, mode: str) -> None:
     _require_open()
     db, vid = folder / DB_NAME, folder / VIDEO_NAME
     data = {"mode": mode, "video": _media(_video(str(vid), vid.stat().st_mtime), "video/mp4", "video"),
-            "payload": _media(payload(str(db), db.stat().st_mtime), "application/json", mode)}
+            "payload": payload(str(db), db.stat().st_mtime)}
     if mode == "security" and "kios_jump" in st.session_state:
         data["jump"], data["nonce"] = st.session_state["kios_jump"]
     _component()(key=f"kios_player_{mode}", data=data)
