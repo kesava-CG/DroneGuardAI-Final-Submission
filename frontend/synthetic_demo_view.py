@@ -318,7 +318,7 @@ def _render_kios_dashboard() -> None:
         logging.getLogger("droneguard.kios_sim").warning(w)
     db, video = folder / DB_NAME, folder / VIDEO_NAME
     t = kios_sim_view.load_tools(str(db), db.stat().st_mtime)
-    video_url = kios_sim_view._media(kios_sim_view._video(str(video), video.stat().st_mtime), "video/mp4", "video")
+    video_url = kios_sim_view.ensure_static_video(video)
     synthetic_dashboard.render_kios(t, video_url)
     st.caption(kios_sim_view.ATTRIBUTION_MD)
 

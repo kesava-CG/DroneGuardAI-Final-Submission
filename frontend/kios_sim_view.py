@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import shutil
+import threading
 import time
 import os
 import uuid
@@ -17,7 +19,7 @@ from backend import release_gate
 from backend.kios_sim import assets
 from backend.kios_sim.analyst import SAMPLE_QUESTIONS, KiosSimAnalyst
 from backend.kios_sim.schema import (ATTRIBUTION, CLASSES, DB_NAME, DISCLAIMER, EVENT_TYPES,
-                                     OUTPUT_DIR, SCENE_NOTE, TRACK_NOTE, VIDEO_NAME, track_ref)
+                                     OUTPUT_DIR, PROJECT_ROOT, SCENE_NOTE, TRACK_NOTE, VIDEO_NAME, track_ref)
 from backend.kios_sim.tools import KiosSimTools
 from frontend import llm_guard
 
@@ -150,10 +152,40 @@ def _media(blob: bytes, mime: str, name: str) -> str:
     return Runtime.instance().media_file_mgr.add(blob, mime, f"kios_sim.{name}")
 
 
+STATIC_DIR = PROJECT_ROOT / "static"
+STATIC_VIDEO_URL = f"/app/static/{VIDEO_NAME}"
+_STATIC_LOCK = threading.Lock()
+
+
+def ensure_static_video(source: Path) -> str:
+    """Copy only the approved KIOS MP4 into Streamlit's static directory and return its URL."""
+    src = Path(source).resolve()
+    if src.name != VIDEO_NAME:
+        raise ValueError(f"Refusing to expose non-approved asset through static serving: {src.name}")
+    src_stat = src.stat()
+    target = STATIC_DIR / VIDEO_NAME
+    with _STATIC_LOCK:
+        STATIC_DIR.mkdir(parents=True, exist_ok=True)
+        if target.is_file():
+            tgt_stat = target.stat()
+            if tgt_stat.st_size == src_stat.st_size and tgt_stat.st_mtime_ns >= src_stat.st_mtime_ns:
+                return STATIC_VIDEO_URL
+        tmp = STATIC_DIR / f".{VIDEO_NAME}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            shutil.copy2(src, tmp)
+            os.replace(tmp, target)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            if target.is_file() and target.stat().st_size == src_stat.st_size:
+                return STATIC_VIDEO_URL
+            raise
+    return STATIC_VIDEO_URL
+
+
 def player(folder: Path, mode: str) -> None:
     _require_open()
     db, vid = folder / DB_NAME, folder / VIDEO_NAME
-    data = {"mode": mode, "video": _media(_video(str(vid), vid.stat().st_mtime), "video/mp4", "video"),
+    data = {"mode": mode, "video": ensure_static_video(vid),
             "payload": payload(str(db), db.stat().st_mtime)}
     if mode == "security" and "kios_jump" in st.session_state:
         data["jump"], data["nonce"] = st.session_state["kios_jump"]

@@ -55,3 +55,7 @@ outputs/kios_sim/v1-public/kios_eval.sqlite
 outputs/kios_sim/privacy_candidate/
 outputs/kios_sim/privacy_review/
 outputs/kios_sim/local_preview_screenshots/
+
+# Runtime-generated static copy of approved KIOS video (not duplicated in Git)
+static/kios_playback.mp4
+static/*.tmp
