@@ -249,14 +249,17 @@ def analyst_section(t: KiosSimTools) -> None:
             st.markdown(_md(r["facts"]))
             if r.get("limit_notice"):
                 st.caption(r["limit_notice"])
-            src = f"deterministic only ({r['fallback_reason']})" if r["used_fallback"] else "grounded Gemini explanation"
-            plan = "; ".join(f"{c['tool']}({', '.join(f'{k}={v}' for k, v in c['args'].items())})" for c in r["calls"]) or "no tool"
-            st.caption(f"{plan} | {src} | {r['latency_ms']} ms")
             ids = r["event_ids"][:6]
             if ids:
                 cols = st.columns(3)
                 for j, e in enumerate(ids):
                     cols[j % 3].button(f"View {e}", key=f"kios_j{i}_{e}", on_click=_jump, args=(e,))
+            with st.expander("Technical evidence"):
+                if r.get("technical_evidence"):
+                    st.text(r["technical_evidence"])
+                src = f"deterministic only ({r['fallback_reason']})" if r["used_fallback"] else "grounded Gemini explanation"
+                plan = "; ".join(f"{c['tool']}({', '.join(f'{k}={v}' for k, v in c['args'].items())})" for c in r["calls"]) or "no tool"
+                st.caption(f"{plan} | {src} | {r['latency_ms']} ms")
     if st.session_state.kios_msgs and st.button("Clear conversation", key="kios_clear"):
         a.reset(); st.session_state.kios_msgs = []; st.rerun()
 

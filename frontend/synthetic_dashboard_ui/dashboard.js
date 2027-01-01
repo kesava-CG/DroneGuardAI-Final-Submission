@@ -804,11 +804,25 @@ function start(root, comp) {
   }
   const REASON = { forced: "deterministic mode on", llm_unavailable: "Gemini not configured", grounding_failed: "Gemini text failed grounding", no_data: "no records to explain", llm_failed: "Gemini unavailable", llm_rate_limited: "Gemini rate limited" };
   const reason = (r) => REASON[r] || (String(r).startsWith("limit_") ? "request limit reached" : pretty(String(r || "unavailable")));
+  const SECTION_HEADS = new Set(["Observation:", "What happened:", "Security assessment:", "Evidence:", "Important context:"]);
   function facts(text) {
     const box = el("div", { class: "ft" }); let ul = null;
     for (const ln of text.split("\n")) {
-      if (!ln.trim()) continue;
-      if (ln.startsWith("- ")) { if (!ul) box.append((ul = el("ul"))); ul.append(el("li", { text: ln.slice(2) })); } else { ul = null; box.append(el("p", { text: ln })); }
+      const s = ln.trim();
+      if (!s) continue;
+      if (SECTION_HEADS.has(s)) {
+        ul = null;
+        box.append(el("h5", { class: "sec-h" + (s === "Important context:" ? " ctx-h" : ""), text: s.slice(0, -1) }));
+      } else if (s.startsWith("- ")) {
+        if (!ul) box.append((ul = el("ul")));
+        const content = s.slice(2);
+        const hi = /^\[(HIGH|CRITICAL)\]\s*/.exec(content);
+        if (hi) ul.append(el("li", { class: "hi-li" }, sevTag(hi[1]), " ", content.slice(hi[0].length)));
+        else ul.append(el("li", { text: content }));
+      } else {
+        ul = null;
+        box.append(el("p", { text: s }));
+      }
     }
     return box;
   }
@@ -817,17 +831,22 @@ function start(root, comp) {
     mode.className = "pill " + (live ? "ok" : "warn"); mode.replaceChildren(el("i"), live ? "Gemini + grounding" : "Deterministic fallback");
     sendB.disabled = waiting !== null; sugg.querySelectorAll("button").forEach((b) => (b.disabled = waiting !== null));
     const items = [];
-    if (!st.messages.length && !pending) items.push(el("div", { class: "empty" }, icon("spark", 22), el("p", { text: "Ask about simulated events, tracks, zones, frames or telemetry." }), el("small", { text: "Facts come from read-only tools. Gemini may add one sentence only if it passes grounding checks." })));
+    if (!st.messages.length && !pending) items.push(el("div", { class: "empty" }, icon("spark", 22), el("p", { text: "Ask about simulated events, tracks, zones, frames or telemetry." }), el("small", { text: "Answers are written in plain English from read-only records. Expand Technical evidence on any answer for exact IDs and values." })));
     st.messages.forEach((m, i) => {
-      const long = m.facts.length > 900, body = facts(m.facts);
+      const long = m.facts.length > 2200, body = facts(m.facts);
       if (long) body.classList.add("clip");
-      const more = long ? el("button", { type: "button", class: "link", text: "Show all facts", onclick: () => { body.classList.toggle("clip"); more.textContent = body.classList.contains("clip") ? "Show all facts" : "Show less"; } }) : null;
-      items.push(el("div", { class: "msg u", text: m.question }), el("div", { class: "msg a", "data-msg": i },
-        el("div", { class: "a1", title: m.disclaimer }, sim(), m.fallback ? el("span", { class: "src fb", text: `Deterministic fallback · ${reason(m.reason)}` }) : el("span", { class: "src ok", text: "Grounded Gemini explanation" })),
+      const more = long ? el("button", { type: "button", class: "link", text: "Read full report", onclick: () => { body.classList.toggle("clip"); more.textContent = body.classList.contains("clip") ? "Read full report" : "Show less"; } }) : null;
+      const highAlert = (m.events || []).some((e) => e.severity === "HIGH" || e.severity === "CRITICAL");
+      const hasTech = !!(m.technical_evidence || (m.evidence && m.evidence.length) || (m.tracks && m.tracks.length));
+      items.push(el("div", { class: "msg u", text: m.question }), el("div", { class: "msg a" + (highAlert ? " has-high" : ""), "data-msg": i },
+        el("div", { class: "a1", title: m.disclaimer }, sim(), highAlert ? sevTag("HIGH") : null, m.fallback ? el("span", { class: "src fb", text: `Deterministic fallback · ${reason(m.reason)}` }) : el("span", { class: "src ok", text: "Grounded Gemini explanation" })),
         m.explanation ? el("p", { class: "lead", text: m.explanation }) : null, body, more, m.notice ? el("p", { class: "err", text: m.notice }) : null,
         m.events.length || m.frames.length ? el("div", { class: "links" }, m.events.map((e) => evLink(e.id)), m.frames.map((f) => el("button", { type: "button", class: "fl", "data-go": f, text: `Frame ${f}`, onclick: () => { seek(f); jump(mon.node); } }))) : null,
-        m.evidence.length || m.tracks.length ? el("details", {}, el("summary", { text: `Evidence references (${m.evidence.length})` }), el("p", { class: "mono", text: `Tracks: ${m.tracks.join(", ") || "none"}` }), el("p", { class: "mono", text: m.evidence.join(", ") || "No evidence records" })) : null,
-        el("small", { class: "mut mono", text: `${m.plan} · ${m.latency_ms} ms` })));
+        hasTech ? el("details", { class: "tech-ev" }, el("summary", { text: "Technical evidence" }),
+          m.technical_evidence ? el("pre", { text: m.technical_evidence }) : null,
+          m.tracks.length ? el("p", { class: "mono mut", text: `Tracking IDs: ${m.tracks.join(", ")}` }) : null,
+          m.evidence.length ? el("p", { class: "mono mut", text: `Evidence records: ${m.evidence.join(", ")}` }) : null,
+          el("small", { class: "mut mono", text: `Query: ${m.plan} · ${m.latency_ms} ms` })) : null));
     });
     if (pending) items.push(el("div", { class: "msg u", text: pending }), el("div", { class: "msg a wait" }, el("span", { class: "spin" }), "Checking simulated records…"));
     log.replaceChildren(...items); log.scrollTop = log.scrollHeight;

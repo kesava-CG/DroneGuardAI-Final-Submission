@@ -229,6 +229,7 @@ def answer(result: dict, t) -> dict:
         frames.append(event["trigger_frame"])
     return {
         "question": result["question"], "explanation": result["explanation"], "facts": result["facts"],
+        "technical_evidence": result.get("technical_evidence", ""),
         "disclaimer": result["disclaimer"], "fallback": result["used_fallback"],
         "reason": result["fallback_reason"], "latency_ms": result["latency_ms"],
         "plan": "; ".join(f"{call['tool']}({', '.join(f'{key}={value}' for key, value in call['args'].items())})"
