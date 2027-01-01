@@ -72,6 +72,21 @@ export default function (component) {
   return () => { if (root._dg) { root._dg.destroy(); delete root._dg; } };
 }
 
+function resolveMediaUrl(raw) {
+  if (!raw || /^https?:\/\//i.test(raw) || raw.startsWith("data:") || raw.startsWith("blob:")) return raw;
+  const rel = raw.replace(/^\/+/, "");
+  const cfg = (typeof window !== "undefined" && window.__streamlit) || {};
+  for (const base of [cfg.BACKEND_BASE_URL, cfg.DOWNLOAD_ASSETS_BASE_URL, cfg.MAIN_PAGE_BASE_URL]) {
+    if (!base) continue;
+    try {
+      const u = new URL(base, window.location.href);
+      u.pathname = u.pathname.replace(/\/+$/, "") + "/";
+      return new URL(rel, u).href;
+    } catch {}
+  }
+  return new URL(rel, document.baseURI || window.location.href).href;
+}
+
 function start(root, comp) {
   let C = comp;
   const D = comp.data;
@@ -486,7 +501,7 @@ function start(root, comp) {
     cameraVideo.addEventListener("pause", () => { cancelVideoLoop(); setPlay(); if (!cameraVideo.seeking && !cameraVideo.ended) sync(); });
     cameraVideo.addEventListener("seeked", () => { updateFromVideo(cameraVideo.currentTime); draw(); });
     cameraVideo.addEventListener("ended", () => { cancelVideoLoop(); frame = pos = N; draw(); sync(); setPlay(); });
-    cameraVideo.src = D.video;
+    cameraVideo.src = resolveMediaUrl(D.video);
   }
   function fullscreen() {
     const n = mon.node;

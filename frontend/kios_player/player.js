@@ -38,6 +38,21 @@ function index(tracks, n) {
   return by;
 }
 
+function resolveMediaUrl(raw) {
+  if (!raw || /^https?:\/\//i.test(raw) || raw.startsWith("data:") || raw.startsWith("blob:")) return raw;
+  const rel = raw.replace(/^\/+/, "");
+  const cfg = (typeof window !== "undefined" && window.__streamlit) || {};
+  for (const base of [cfg.BACKEND_BASE_URL, cfg.DOWNLOAD_ASSETS_BASE_URL, cfg.MAIN_PAGE_BASE_URL]) {
+    if (!base) continue;
+    try {
+      const u = new URL(base, window.location.href);
+      u.pathname = u.pathname.replace(/\/+$/, "") + "/";
+      return new URL(rel, u).href;
+    } catch {}
+  }
+  return new URL(rel, document.baseURI || window.location.href).href;
+}
+
 function start(root, P, data) {
   const $ = (s) => root.querySelector(s);
   const video = $("video"), canvas = $("canvas"), ctx = canvas.getContext("2d"), msg = $(".kp-msg");
@@ -177,7 +192,7 @@ function start(root, P, data) {
   video.addEventListener("ended", () => {
     if (video.ended && !video.seeking) show(N);
   });
-  video.src = data.video;
+  video.src = resolveMediaUrl(data.video);
 
   const toggle = () => { if (!ready) return; if (video.paused) { if (frame >= N) video.currentTime = 0; video.play().catch(() => {}); } else video.pause(); };
   root.querySelectorAll("[data-a]").forEach((b) => b.addEventListener("click", () => (b.dataset.a === "play" ? toggle() : seek(frame + Number(b.dataset.a)))));
